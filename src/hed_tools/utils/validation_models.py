@@ -154,6 +154,71 @@ class HedFileValidationRequest(BaseModel):
         extra = "forbid"
 
 
+class HedEventsValidationRequest(BaseModel):
+    """Validation model for HED events with sidecar validation requests."""
+
+    events_file: str = Field(
+        ..., max_length=500, description="Path to BIDS events file (TSV)"
+    )
+    sidecar_file: str = Field(
+        ..., max_length=500, description="Path to JSON sidecar file"
+    )
+    schema_version: str = Field(
+        default="8.3.0", description="HED schema version to use for validation"
+    )
+    check_for_warnings: bool = Field(
+        default=True, description="Whether to check for validation warnings"
+    )
+
+    @validator("events_file")
+    def validate_events_file(cls, v):
+        """Validate events file path and type."""
+        v = SecurePathValidator.validate_file_path(v, "events_file")
+        return SecureFileTypeValidator.validate_file_extension(v, "events")
+
+    @validator("sidecar_file")
+    def validate_sidecar_file(cls, v):
+        """Validate sidecar file path and type."""
+        v = SecurePathValidator.validate_file_path(v, "sidecar_file")
+        return SecureFileTypeValidator.validate_file_extension(v, "sidecar")
+
+    @validator("schema_version")
+    def validate_schema_version(cls, v):
+        """Validate schema version format."""
+        return HedVersionValidator.validate_version(v)
+
+    class Config:
+        extra = "forbid"
+
+
+class HedSidecarValidationRequest(BaseModel):
+    """Validation model for HED sidecar JSON validation requests."""
+
+    sidecar_file: str = Field(
+        ..., max_length=500, description="Path to JSON sidecar file"
+    )
+    schema_version: str = Field(
+        default="8.3.0", description="HED schema version to use for validation"
+    )
+    check_for_warnings: bool = Field(
+        default=True, description="Whether to check for validation warnings"
+    )
+
+    @validator("sidecar_file")
+    def validate_sidecar_file(cls, v):
+        """Validate sidecar file path and type."""
+        v = SecurePathValidator.validate_file_path(v, "sidecar_file")
+        return SecureFileTypeValidator.validate_file_extension(v, "sidecar")
+
+    @validator("schema_version")
+    def validate_schema_version(cls, v):
+        """Validate schema version format."""
+        return HedVersionValidator.validate_version(v)
+
+    class Config:
+        extra = "forbid"
+
+
 class HedSidecarGenerationRequest(BaseModel):
     """Validation model for HED sidecar generation requests."""
 
@@ -433,6 +498,8 @@ def get_validation_model(tool_name: str) -> Optional[type]:
         "get_server_info": ServerInfoRequest,
         "validate_spreadsheet": SpreadsheetValidationRequest,
         "batch_validate": BatchValidationRequest,
+        "validate_hed_events": HedEventsValidationRequest,
+        "validate_hed_sidecar": HedSidecarValidationRequest,
     }
 
     return model_mapping.get(tool_name)

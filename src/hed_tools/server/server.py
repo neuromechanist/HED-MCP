@@ -38,6 +38,8 @@ from ..utils.security import (
 from ..utils.validation_models import (
     HedStringValidationRequest,
     HedFileValidationRequest,
+    HedEventsValidationRequest,
+    HedSidecarValidationRequest,
     validate_request_model,
 )
 
@@ -1440,60 +1442,170 @@ async def get_schema_tags(version: str) -> str:
 @mcp.resource("hed://validation/rules")
 async def get_validation_rules() -> str:
     """
-    Provide information about HED validation rules and error types.
+    Provide comprehensive information about HED validation rules and current best practices.
 
-    Returns structured documentation of validation rules applied by the server.
+    Returns structured documentation of validation rules based on the HED specification
+    and current standards used in hed-web and the broader HED ecosystem.
     """
     await _initialize_hed_components()
 
     rules = """
-HED Validation Rules and Guidelines
-==================================
+HED Validation Rules and Guidelines (Current Standards)
+=====================================================
 
-1. SYNTAX RULES:
-   • Tags must use proper formatting with forward slashes for hierarchy
-   • Required tags must be present in annotations
-   • Tag values must match expected data types (numeric, text, etc.)
-   • Parentheses must be balanced for grouping
-   • Commas separate multiple tags or tag groups
+## 1. HED STRING SYNTAX RULES
 
-2. SEMANTIC RULES:
-   • All tags must exist in the specified HED schema
-   • Value constraints must be satisfied (e.g., units, ranges)
-   • Temporal relationships must be logically consistent
-   • Required tags for specific contexts must be present
+### Tag Structure
+• Tags use hierarchical paths separated by forward slashes (/)
+• Case-insensitive tag names (Event/Category = event/category)
+• No spaces around forward slashes: "Sensory-event/Visual" ✓, "Sensory-event / Visual" ✗
+• Tag groups enclosed in parentheses for logical grouping
+• Multiple tags/groups separated by commas
 
-3. SCHEMA COMPLIANCE:
-   • Tags must exist in the loaded schema version
-   • Deprecated tags generate warnings
-   • Extension rules apply for custom tags (use # prefix)
-   • Tag attributes must match schema definitions
+### Value Requirements
+• Value-requiring tags must have values: "Duration/5 s" ✓, "Duration" ✗
+• Numeric values with appropriate units: "Duration/500 ms", "Weight/2.5 kg"
+• Text values in quotes for special characters: "Label/stimulus with spaces"
 
-4. ERROR TYPES:
-   • ERROR: Critical validation failures that prevent processing
-   • WARNING: Style issues or recommendations for improvement
-   • INFO: Suggestions and best practices
+### Placeholder Support
+• Curly braces for value placeholders: "Duration/{duration_value}"
+• Hash symbol (#) for custom extensions: "Custom-tag/#my-extension"
 
-5. VALIDATION PROCESS:
-   • String parsing and syntax checking
-   • Schema lookup and tag validation
-   • Semantic rule application
-   • Error reporting with line numbers and suggestions
+## 2. SCHEMA COMPLIANCE RULES
 
-6. SUPPORTED FORMATS:
-   • Raw HED strings (comma-separated tags)
-   • TSV files with HED columns
-   • JSON sidecars with HED annotations
-   • BIDS-compatible event files
+### Tag Validation
+• All tags must exist in the specified HED schema version
+• Deprecated tags generate warnings but are still valid
+• Required child tags must be present for certain parent tags
+• Suggested tags generate informational messages
+
+### Units and Value Classes
+• Unit classes must use valid units (time: s, ms, Hz; spatial: m, cm, degrees)
+• Numeric ranges must be within schema-defined bounds
+• String values must match allowed patterns when specified
+
+## 3. STRUCTURAL VALIDATION
+
+### Group Requirements
+• Balanced parentheses: "(Event/Category, Duration/2 s)" ✓
+• Proper comma placement between tags and groups
+• No empty groups or dangling commas
+
+### Definition Tags
+• Def tags must follow format: "Def/my-definition"
+• Def-expand tags reference existing definitions
+• Definition scope validation in multi-line annotations
+
+## 4. BIDS INTEGRATION RULES
+
+### Event File Validation
+• Required columns: onset, duration (except for MEEG)
+• HED column or sidecar annotations required for HED validation
+• Numeric onset/duration values required
+• "n/a" accepted for missing HED annotations
+
+### Sidecar File Validation
+• Valid JSON format required
+• HED key structure: {"column_name": {"HED": "tag_string"}}
+• Value mappings: {"HED": {"value1": "tags1", "value2": "tags2"}}
+• Categorical vs continuous column handling
+
+## 5. ERROR SEVERITY LEVELS
+
+### ERRORS (Must Fix)
+• Invalid tag names not in schema
+• Malformed syntax (unbalanced parentheses, invalid characters)
+• Missing required values for value-requiring tags
+• Invalid units or out-of-range numeric values
+
+### WARNINGS (Should Fix)
+• Deprecated tags (still valid but discouraged)
+• Missing suggested tags for completeness
+• Style inconsistencies (spacing, capitalization)
+• Non-standard but valid constructions
+
+### INFO (Recommendations)
+• Suggestions for more specific tags
+• Best practice recommendations
+• Schema update notifications
+
+## 6. VALIDATION TOOLS AVAILABLE
+
+### String Validation
+• validate_hed_string: Single HED string validation
+• Immediate feedback with detailed error locations
+• Schema version specification support
+
+### File Validation
+• validate_hed_file: Events file validation
+• validate_events_with_sidecar: Combined events + sidecar validation
+• validate_sidecar_json: Standalone sidecar validation
+• validate_hed_columns: Specific column validation
+
+### Analysis Tools
+• analyze_hed_spreadsheet: Comprehensive spreadsheet analysis
+• generate_hed_sidecar: Automatic sidecar template generation
+• get_server_info: Server capabilities and status
+
+## 7. CURRENT HED STANDARDS (2024)
+
+### Recommended Practices
+• Use HED 8.3.0+ for new annotations
+• Include both general and specific tags: "Sensory-event/Visual/Face"
+• Add temporal information: "Duration/2 s", "Onset"
+• Use standard event categories: Event/Category, Participant-response
+• Include experimental context: Task-property, Experimental-stimulus
+
+### Common Patterns
+• Stimulus presentation: "(Sensory-event/Visual, Duration/2 s, Event/Category)"
+• Response events: "(Participant-response, Event/Category, Duration/1 s)"
+• Experimental conditions: "(Task-property/Task-event-role/Experimental-stimulus)"
+
+### BIDS Best Practices
+• Use sidecar files for value mappings
+• Minimize HED column usage in favor of sidecars
+• Document custom extensions with descriptions
+• Validate before data sharing
+
+## 8. SCHEMA INFORMATION
 """
 
-    # Add server-specific information if available
+    # Add dynamic schema information if available
     if HED_AVAILABLE and _schema_handler is not None:
-        loaded_versions = _schema_handler.get_loaded_schema_versions()
-        if loaded_versions:
-            rules += "\n\nCURRENTLY AVAILABLE SCHEMAS:\n"
-            for version in loaded_versions:
-                rules += f"   • HED {version}\n"
+        try:
+            current_version = _schema_handler.get_current_version()
+            if current_version:
+                rules += (
+                    f"\n### Currently Loaded Schema\n• HED Version: {current_version}\n"
+                )
+
+            available_schemas = _schema_handler.get_available_schemas()
+            if available_schemas:
+                rules += "\n### Available Schema Versions\n"
+                for schema_info in available_schemas[:5]:  # Limit to 5 most recent
+                    rules += f"• {schema_info.get('version', 'Unknown')}: {schema_info.get('description', 'No description')}\n"
+        except Exception as e:
+            logger.debug(f"Could not retrieve schema information: {e}")
+
+    rules += """
+
+## 9. GETTING HELP
+
+### Resources
+• HED Specification: https://hed-specification.readthedocs.io/
+• HED Schema Browser: https://hedtools.org/
+• BIDS-HED Integration: https://bids-specification.readthedocs.io/
+
+### Validation Workflow
+1. Start with validate_hed_string for individual annotations
+2. Use generate_hed_sidecar for automatic template creation
+3. Validate complete datasets with validate_events_with_sidecar
+4. Iterate based on validation feedback
+5. Use analyze_hed_spreadsheet for comprehensive review
+
+For technical support and current validation standards, refer to the HED
+specification documentation and the hedtools community resources.
+"""
 
     return rules
 
@@ -1832,6 +1944,255 @@ def main():
     except Exception as e:
         logger.error(f"Fatal server error: {e}")
         sys.exit(1)
+
+
+@mcp.tool()
+@with_rate_limiting("validate_events_with_sidecar")
+@with_resource_management("validate_events_with_sidecar")
+@with_security_validation()
+async def validate_events_with_sidecar(
+    events_file: str = Field(description="Path to BIDS events file (TSV)"),
+    sidecar_file: str = Field(description="Path to JSON sidecar file"),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    check_for_warnings: bool = Field(
+        default=True, description="Include warnings in validation"
+    ),
+    safe_mode: bool = Field(
+        default=False,
+        description="Enable strict directory access controls. Set to true when processing untrusted files or when enhanced security is needed. When false, allows broader file system access while still preventing path traversal attacks.",
+    ),
+) -> Dict[str, Any]:
+    """
+    Validate BIDS events file with JSON sidecar file.
+
+    This tool validates HED annotations in a BIDS events file (TSV) using the
+    corresponding JSON sidecar file that contains HED column definitions.
+
+    Args:
+        events_file: Path to BIDS events file (TSV format)
+        sidecar_file: Path to JSON sidecar file with HED definitions
+        schema_version: HED schema version in X.Y.Z format (default: "8.3.0")
+        check_for_warnings: Whether to include validation warnings (default: True)
+        safe_mode: Enable strict directory access controls (default: False)
+
+    Returns:
+        Dict containing validation results with is_valid, errors, warnings, and statistics
+
+    Raises:
+        SecurityError: If file access is denied or security constraints are violated
+        RateLimitError: If rate limits are exceeded
+        TimeoutError: If validation takes too long
+    """
+    try:
+        # Validate and sanitize inputs
+        request = validate_request_model(
+            HedEventsValidationRequest,
+            {
+                "events_file": events_file,
+                "sidecar_file": sidecar_file,
+                "schema_version": schema_version,
+                "check_for_warnings": check_for_warnings,
+            },
+        )
+
+        # Verify files exist and are accessible
+        events_path = Path(request.events_file)
+        sidecar_path = Path(request.sidecar_file)
+
+        for file_path in [events_path, sidecar_path]:
+            if not file_path.exists():
+                raise SecurityError(f"File not found: {file_path}")
+            if not file_path.is_file():
+                raise SecurityError(f"Path is not a file: {file_path}")
+
+        # Check file size limits
+        for file_path in [events_path, sidecar_path]:
+            file_size = file_path.stat().st_size
+            max_size = 100 * 1024 * 1024  # 100MB
+            if file_size > max_size:
+                raise SecurityError(
+                    f"File too large: {file_size} bytes > {max_size} bytes"
+                )
+
+        # Log the validation request
+        security_auditor.log_security_event(
+            "events_sidecar_validation_request",
+            {
+                "events_file": str(events_path),
+                "sidecar_file": str(sidecar_path),
+                "schema_version": request.schema_version,
+                "check_warnings": request.check_for_warnings,
+            },
+            "INFO",
+        )
+
+        # Initialize HED wrapper
+        wrapper = HedWrapper()
+
+        # Perform validation
+        validation_result = await wrapper.validate_events_with_sidecar(
+            events_path,
+            sidecar_path,
+            schema_version=request.schema_version,
+            check_for_warnings=request.check_for_warnings,
+        )
+
+        # Add metadata to response
+        validation_result.update(
+            {
+                "request_metadata": {
+                    "events_file": str(events_path),
+                    "sidecar_file": str(sidecar_path),
+                    "schema_version": request.schema_version,
+                    "validation_timestamp": datetime.utcnow().isoformat(),
+                    "check_warnings": request.check_for_warnings,
+                }
+            }
+        )
+
+        return validation_result
+
+    except SecurityError as e:
+        security_auditor.log_security_event(
+            "events_sidecar_validation_security_error",
+            {"error": str(e), "tool": "validate_events_with_sidecar"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(e.error_code, str(e))
+
+    except RateLimitError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.RATE_LIMITED, str(e))
+
+    except TimeoutError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.TIMEOUT_ERROR, str(e))
+
+    except Exception as e:
+        logger.error(f"Unexpected error in validate_events_with_sidecar: {e}")
+        security_auditor.log_security_event(
+            "events_sidecar_validation_unexpected_error",
+            {"error": str(e), "tool": "validate_events_with_sidecar"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(MCPErrorCode.INTERNAL_ERROR, str(e))
+
+
+@mcp.tool()
+@with_rate_limiting("validate_sidecar_json")
+@with_resource_management("validate_sidecar_json")
+@with_security_validation()
+async def validate_sidecar_json(
+    sidecar_file: str = Field(description="Path to JSON sidecar file"),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    check_for_warnings: bool = Field(
+        default=True, description="Include warnings in validation"
+    ),
+    safe_mode: bool = Field(
+        default=False,
+        description="Enable strict directory access controls. Set to true when processing untrusted files or when enhanced security is needed. When false, allows broader file system access while still preventing path traversal attacks.",
+    ),
+) -> Dict[str, Any]:
+    """
+    Validate a JSON sidecar file for HED compliance.
+
+    This tool validates HED annotations in a JSON sidecar file, checking that all
+    HED strings are syntactically correct and comply with the specified schema.
+
+    Args:
+        sidecar_file: Path to JSON sidecar file with HED definitions
+        schema_version: HED schema version in X.Y.Z format (default: "8.3.0")
+        check_for_warnings: Whether to include validation warnings (default: True)
+        safe_mode: Enable strict directory access controls (default: False)
+
+    Returns:
+        Dict containing validation results with is_valid, errors, and warnings
+
+    Raises:
+        SecurityError: If file access is denied or security constraints are violated
+        RateLimitError: If rate limits are exceeded
+        TimeoutError: If validation takes too long
+    """
+    try:
+        # Validate and sanitize inputs
+        request = validate_request_model(
+            HedSidecarValidationRequest,
+            {
+                "sidecar_file": sidecar_file,
+                "schema_version": schema_version,
+                "check_for_warnings": check_for_warnings,
+            },
+        )
+
+        # Verify file exists and is accessible
+        sidecar_path = Path(request.sidecar_file)
+
+        if not sidecar_path.exists():
+            raise SecurityError(f"File not found: {sidecar_path}")
+        if not sidecar_path.is_file():
+            raise SecurityError(f"Path is not a file: {sidecar_path}")
+
+        # Check file size limits
+        file_size = sidecar_path.stat().st_size
+        max_size = 10 * 1024 * 1024  # 10MB for JSON files
+        if file_size > max_size:
+            raise SecurityError(f"File too large: {file_size} bytes > {max_size} bytes")
+
+        # Log the validation request
+        security_auditor.log_security_event(
+            "sidecar_validation_request",
+            {
+                "sidecar_file": str(sidecar_path),
+                "schema_version": request.schema_version,
+                "check_warnings": request.check_for_warnings,
+            },
+            "INFO",
+        )
+
+        # Initialize HED wrapper
+        wrapper = HedWrapper()
+
+        # Perform validation
+        validation_result = await wrapper.validate_sidecar_json(
+            sidecar_path,
+            schema_version=request.schema_version,
+            check_for_warnings=request.check_for_warnings,
+        )
+
+        # Add metadata to response
+        validation_result.update(
+            {
+                "request_metadata": {
+                    "sidecar_file": str(sidecar_path),
+                    "schema_version": request.schema_version,
+                    "validation_timestamp": datetime.utcnow().isoformat(),
+                    "check_warnings": request.check_for_warnings,
+                }
+            }
+        )
+
+        return validation_result
+
+    except SecurityError as e:
+        security_auditor.log_security_event(
+            "sidecar_validation_security_error",
+            {"error": str(e), "tool": "validate_sidecar_json"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(e.error_code, str(e))
+
+    except RateLimitError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.RATE_LIMITED, str(e))
+
+    except TimeoutError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.TIMEOUT_ERROR, str(e))
+
+    except Exception as e:
+        logger.error(f"Unexpected error in validate_sidecar_json: {e}")
+        security_auditor.log_security_event(
+            "sidecar_validation_unexpected_error",
+            {"error": str(e), "tool": "validate_sidecar_json"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(MCPErrorCode.INTERNAL_ERROR, str(e))
 
 
 if __name__ == "__main__":

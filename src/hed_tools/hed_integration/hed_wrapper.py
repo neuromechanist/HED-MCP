@@ -9,10 +9,12 @@ import time
 from typing import Optional, Dict, Any, List, Union
 from pathlib import Path
 import pandas as pd
+import json
 
 try:
     from hed.tools.analysis.tabular_summary import TabularSummary
     from hed.models import HedString, HedTag
+    from hed.models.tabular_input import TabularInput
     from hed.schema import HedSchema
     from hed.validator import HedValidator
     from hed.errors.exceptions import HedFileError
@@ -21,6 +23,7 @@ except ImportError:
     TabularSummary = None
     HedString = None
     HedTag = None
+    TabularInput = None
     HedSchema = None
     HedValidator = None
     HedFileError = Exception
@@ -209,6 +212,129 @@ class HEDWrapper:
 
         return "Event/Category"  # Default fallback
 
+    async def validate_hed_string(
+        self,
+        hed_string: str,
+        schema_version: Optional[str] = None,
+        check_for_warnings: bool = True,
+    ) -> Dict[str, Any]:
+        """Validate a HED string against a loaded schema.
+
+        Args:
+            hed_string: HED annotation string to validate
+            schema_version: Optional schema version to use (defaults to current)
+            check_for_warnings: Whether to include warnings in validation
+
+        Returns:
+            Dictionary with validation results including is_valid, errors, warnings
+        """
+        start_time = time.time()
+
+        if not self._initialized:
+            await self.initialize()
+
+        try:
+            # Handle n/a case (common in BIDS events)
+            if hed_string.strip().lower() == "n/a":
+                return {
+                    "is_valid": True,
+                    "errors": [],
+                    "warnings": [],
+                    "summary": "HED string is n/a (valid)",
+                    "processing_time": time.time() - start_time,
+                    "schema_version": schema_version
+                    or self._schema_handler.get_current_version(),
+                }
+
+            # Load schema if different version requested
+            if (
+                schema_version
+                and schema_version != self._schema_handler.get_current_version()
+            ):
+                schema_result = await self._schema_handler.load_schema(schema_version)
+                if not schema_result.success:
+                    return {
+                        "is_valid": False,
+                        "errors": [
+                            f"Failed to load schema {schema_version}: {schema_result.error}"
+                        ],
+                        "warnings": [],
+                        "summary": f"Schema loading failed for {schema_version}",
+                        "processing_time": time.time() - start_time,
+                        "schema_version": schema_version,
+                    }
+
+            # Get current schema
+            schema = self._schema_handler.get_schema()
+            if not schema:
+                return {
+                    "is_valid": False,
+                    "errors": ["No HED schema loaded"],
+                    "warnings": [],
+                    "summary": "No schema available for validation",
+                    "processing_time": time.time() - start_time,
+                    "schema_version": schema_version or "unknown",
+                }
+
+            # Import HED validation components
+            if HedString is None or HedValidator is None:
+                return {
+                    "is_valid": False,
+                    "errors": ["HED library not available"],
+                    "warnings": [],
+                    "summary": "HED validation library not available",
+                    "processing_time": time.time() - start_time,
+                    "schema_version": schema_version or "unknown",
+                }
+
+            # Create HED string object and validate
+            hed_obj = HedString(hed_string)
+            validator = HedValidator(schema)
+
+            # Perform validation
+            issues = validator.validate(hed_obj, allow_placeholders=False)
+
+            # Process validation results
+            errors = []
+            warnings = []
+
+            for issue in issues:
+                issue_str = str(issue)
+                if "ERROR" in issue_str:
+                    errors.append(issue_str)
+                elif "WARNING" in issue_str:
+                    warnings.append(issue_str)
+                else:
+                    # Default to error for unknown issue types
+                    errors.append(issue_str)
+
+            # Only include warnings if requested
+            if not check_for_warnings:
+                warnings = []
+
+            is_valid = len(errors) == 0
+
+            return {
+                "is_valid": is_valid,
+                "errors": errors,
+                "warnings": warnings,
+                "summary": f"HED string {'valid' if is_valid else 'invalid'} - {len(errors)} errors, {len(warnings)} warnings",
+                "processing_time": time.time() - start_time,
+                "schema_version": schema_version
+                or self._schema_handler.get_current_version(),
+            }
+
+        except Exception as e:
+            logger.error(f"Error validating HED string: {e}")
+            return {
+                "is_valid": False,
+                "errors": [f"Validation error: {str(e)}"],
+                "warnings": [],
+                "summary": f"Validation failed due to error: {str(e)}",
+                "processing_time": time.time() - start_time,
+                "schema_version": schema_version or "unknown",
+            }
+
     async def validate_events(
         self,
         events_data: Union[pd.DataFrame, Path, Dict[str, Any]],
@@ -228,15 +354,122 @@ class HEDWrapper:
         if not self._initialized:
             await self.initialize()
 
-        # Implementation placeholder - would integrate with HED validation
-        return ValidationResult(
-            valid=True,
-            errors=[],
-            warnings=[],
-            statistics={},
-            processing_time=time.time() - start_time,
-            schema_version="unknown",
-        )
+        try:
+            # Load data if needed
+            if isinstance(events_data, Path):
+                if not events_data.exists():
+                    return ValidationResult(
+                        valid=False,
+                        errors=[f"Events file not found: {events_data}"],
+                        warnings=[],
+                        statistics={},
+                        processing_time=time.time() - start_time,
+                        schema_version=self._schema_handler.get_current_version(),
+                    )
+
+                # Load events file
+                if events_data.suffix.lower() == ".tsv":
+                    df = pd.read_csv(events_data, sep="\t")
+                elif events_data.suffix.lower() == ".csv":
+                    df = pd.read_csv(events_data)
+                else:
+                    return ValidationResult(
+                        valid=False,
+                        errors=[
+                            f"Unsupported events file format: {events_data.suffix}"
+                        ],
+                        warnings=[],
+                        statistics={},
+                        processing_time=time.time() - start_time,
+                        schema_version=self._schema_handler.get_current_version(),
+                    )
+            elif isinstance(events_data, pd.DataFrame):
+                df = events_data
+            else:
+                return ValidationResult(
+                    valid=False,
+                    errors=["Unsupported events data format"],
+                    warnings=[],
+                    statistics={},
+                    processing_time=time.time() - start_time,
+                    schema_version=self._schema_handler.get_current_version(),
+                )
+
+            # Get schema
+            schema = self._schema_handler.get_schema()
+            if not schema:
+                return ValidationResult(
+                    valid=False,
+                    errors=["No HED schema loaded"],
+                    warnings=[],
+                    statistics={},
+                    processing_time=time.time() - start_time,
+                    schema_version="unknown",
+                )
+
+            # Check if HED validation components are available
+            if TabularInput is None or HedValidator is None:
+                return ValidationResult(
+                    valid=False,
+                    errors=["HED library not available"],
+                    warnings=[],
+                    statistics={},
+                    processing_time=time.time() - start_time,
+                    schema_version=self._schema_handler.get_current_version(),
+                )
+
+            # Create TabularInput object
+            tabular_input = TabularInput(df, sidecar=sidecar)
+
+            # Validate using HED validator
+            validator = HedValidator(schema)
+            issues = tabular_input.validate(validator)
+
+            # Process validation results
+            errors = []
+            warnings = []
+
+            for issue in issues:
+                issue_str = str(issue)
+                if "ERROR" in issue_str:
+                    errors.append(issue_str)
+                elif "WARNING" in issue_str:
+                    warnings.append(issue_str)
+                else:
+                    # Default to error for unknown issue types
+                    errors.append(issue_str)
+
+            is_valid = len(errors) == 0
+
+            # Generate statistics
+            statistics = {
+                "total_rows": len(df),
+                "total_columns": len(df.columns),
+                "hed_columns": len(
+                    [col for col in df.columns if col.lower().startswith("hed")]
+                ),
+                "validation_summary": f"{len(errors)} errors, {len(warnings)} warnings",
+            }
+
+            return ValidationResult(
+                valid=is_valid,
+                errors=errors,
+                warnings=warnings,
+                statistics=statistics,
+                processing_time=time.time() - start_time,
+                schema_version=self._schema_handler.get_current_version(),
+            )
+
+        except Exception as e:
+            logger.error(f"Error validating events: {e}")
+            return ValidationResult(
+                valid=False,
+                errors=[f"Validation error: {str(e)}"],
+                warnings=[],
+                statistics={},
+                processing_time=time.time() - start_time,
+                schema_version=self._schema_handler.get_current_version(),
+            )
 
     async def generate_sidecar_template(
         self,
@@ -560,6 +793,200 @@ class HEDWrapper:
         self._initialized = False
         logger.info("HED wrapper closed")
 
+    async def validate_events_with_sidecar(
+        self,
+        events_file: Path,
+        sidecar_file: Path,
+        schema_version: Optional[str] = None,
+        check_for_warnings: bool = True,
+    ) -> Dict[str, Any]:
+        """Validate events file with JSON sidecar file.
+
+        Args:
+            events_file: Path to BIDS events file (TSV)
+            sidecar_file: Path to JSON sidecar file
+            schema_version: Optional schema version to use
+            check_for_warnings: Whether to include warnings in validation
+
+        Returns:
+            Dictionary with validation results
+        """
+        start_time = time.time()
+
+        if not self._initialized:
+            await self.initialize()
+
+        try:
+            # Check if files exist
+            if not events_file.exists():
+                return {
+                    "is_valid": False,
+                    "errors": [f"Events file not found: {events_file}"],
+                    "warnings": [],
+                    "summary": "Events file not found",
+                    "processing_time": time.time() - start_time,
+                    "schema_version": schema_version or "unknown",
+                }
+
+            if not sidecar_file.exists():
+                return {
+                    "is_valid": False,
+                    "errors": [f"Sidecar file not found: {sidecar_file}"],
+                    "warnings": [],
+                    "summary": "Sidecar file not found",
+                    "processing_time": time.time() - start_time,
+                    "schema_version": schema_version or "unknown",
+                }
+
+            # Load sidecar JSON
+            try:
+                with open(sidecar_file, "r", encoding="utf-8") as f:
+                    sidecar = json.load(f)
+            except json.JSONDecodeError as e:
+                return {
+                    "is_valid": False,
+                    "errors": [f"Invalid JSON in sidecar file: {str(e)}"],
+                    "warnings": [],
+                    "summary": "Sidecar JSON parsing failed",
+                    "processing_time": time.time() - start_time,
+                    "schema_version": schema_version or "unknown",
+                }
+
+            # Load and validate events with sidecar
+            validation_result = await self.validate_events(events_file, sidecar)
+
+            # Convert ValidationResult to dict format
+            return {
+                "is_valid": validation_result.valid,
+                "errors": validation_result.errors,
+                "warnings": validation_result.warnings,
+                "summary": f"Events validation {'passed' if validation_result.valid else 'failed'} - {len(validation_result.errors)} errors, {len(validation_result.warnings)} warnings",
+                "processing_time": time.time() - start_time,
+                "schema_version": validation_result.schema_version,
+                "statistics": validation_result.statistics,
+            }
+
+        except Exception as e:
+            logger.error(f"Error validating events with sidecar: {e}")
+            return {
+                "is_valid": False,
+                "errors": [f"Validation error: {str(e)}"],
+                "warnings": [],
+                "summary": f"Validation failed due to error: {str(e)}",
+                "processing_time": time.time() - start_time,
+                "schema_version": schema_version or "unknown",
+            }
+
+    async def validate_sidecar_json(
+        self,
+        sidecar_file: Path,
+        schema_version: Optional[str] = None,
+        check_for_warnings: bool = True,
+    ) -> Dict[str, Any]:
+        """Validate a JSON sidecar file for HED compliance.
+
+        Args:
+            sidecar_file: Path to JSON sidecar file
+            schema_version: Optional schema version to use
+            check_for_warnings: Whether to include warnings in validation
+
+        Returns:
+            Dictionary with validation results
+        """
+        start_time = time.time()
+
+        if not self._initialized:
+            await self.initialize()
+
+        try:
+            # Check if file exists
+            if not sidecar_file.exists():
+                return {
+                    "is_valid": False,
+                    "errors": [f"Sidecar file not found: {sidecar_file}"],
+                    "warnings": [],
+                    "summary": "Sidecar file not found",
+                    "processing_time": time.time() - start_time,
+                    "schema_version": schema_version or "unknown",
+                }
+
+            # Load sidecar JSON
+            try:
+                with open(sidecar_file, "r", encoding="utf-8") as f:
+                    sidecar = json.load(f)
+            except json.JSONDecodeError as e:
+                return {
+                    "is_valid": False,
+                    "errors": [f"Invalid JSON in sidecar file: {str(e)}"],
+                    "warnings": [],
+                    "summary": "Sidecar JSON parsing failed",
+                    "processing_time": time.time() - start_time,
+                    "schema_version": schema_version or "unknown",
+                }
+
+            # Validate HED strings in sidecar
+            errors = []
+            warnings = []
+
+            for column_name, column_def in sidecar.items():
+                if isinstance(column_def, dict):
+                    # Check for HED key
+                    if "HED" in column_def:
+                        hed_value = column_def["HED"]
+                        if isinstance(hed_value, str):
+                            # Validate single HED string
+                            result = await self.validate_hed_string(
+                                hed_value, schema_version, check_for_warnings
+                            )
+                            if not result["is_valid"]:
+                                for error in result["errors"]:
+                                    errors.append(f"Column '{column_name}': {error}")
+                            if check_for_warnings:
+                                for warning in result["warnings"]:
+                                    warnings.append(
+                                        f"Column '{column_name}': {warning}"
+                                    )
+                        elif isinstance(hed_value, dict):
+                            # Validate HED strings in value mapping
+                            for value, hed_string in hed_value.items():
+                                if isinstance(hed_string, str):
+                                    result = await self.validate_hed_string(
+                                        hed_string, schema_version, check_for_warnings
+                                    )
+                                    if not result["is_valid"]:
+                                        for error in result["errors"]:
+                                            errors.append(
+                                                f"Column '{column_name}', value '{value}': {error}"
+                                            )
+                                    if check_for_warnings:
+                                        for warning in result["warnings"]:
+                                            warnings.append(
+                                                f"Column '{column_name}', value '{value}': {warning}"
+                                            )
+
+            is_valid = len(errors) == 0
+
+            return {
+                "is_valid": is_valid,
+                "errors": errors,
+                "warnings": warnings,
+                "summary": f"Sidecar validation {'passed' if is_valid else 'failed'} - {len(errors)} errors, {len(warnings)} warnings",
+                "processing_time": time.time() - start_time,
+                "schema_version": schema_version
+                or self._schema_handler.get_current_version(),
+            }
+
+        except Exception as e:
+            logger.error(f"Error validating sidecar JSON: {e}")
+            return {
+                "is_valid": False,
+                "errors": [f"Validation error: {str(e)}"],
+                "warnings": [],
+                "summary": f"Validation failed due to error: {str(e)}",
+                "processing_time": time.time() - start_time,
+                "schema_version": schema_version or "unknown",
+            }
+
 
 def create_hed_wrapper(
     schema_version: str = "8.3.0", config: Optional[HEDWrapperConfig] = None
@@ -635,8 +1062,6 @@ class HEDIntegration:
 
         sidecar = None
         if sidecar_file:
-            import json
-
             with open(sidecar_file, "r") as f:
                 sidecar = json.load(f)
 
