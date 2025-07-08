@@ -1564,7 +1564,7 @@ class HEDWrapper:
             summary += f"Schema Matches: {schema_count}\n"
             # Show first few matches
             for i, match in enumerate(search_result["schema_matches"][:5]):
-                summary += f"  {i+1}. {match['tag']}\n"
+                summary += f"  {i + 1}. {match['tag']}\n"
             if schema_count > 5:
                 summary += f"  ... and {schema_count - 5} more\n"
 
@@ -1572,7 +1572,7 @@ class HEDWrapper:
             summary += f"String Matches: {string_count}\n"
             # Show first few matches
             for i, match in enumerate(search_result["string_matches"][:5]):
-                summary += f"  {i+1}. {match['tag']}\n"
+                summary += f"  {i + 1}. {match['tag']}\n"
             if string_count > 5:
                 summary += f"  ... and {string_count - 5} more\n"
 

@@ -3042,5 +3042,172 @@ async def search_hed_string(
         return error_handler.format_mcp_error(MCPErrorCode.INTERNAL_ERROR, str(e))
 
 
+@mcp.tool()
+@with_rate_limiting("extract_hed_from_spreadsheet")
+@with_resource_management("extract_hed_from_spreadsheet")
+@with_security_validation()
+async def extract_hed_from_spreadsheet(
+    spreadsheet_file: str = Field(
+        description="Path to Excel/CSV file containing HED annotations"
+    ),
+    output_path: Optional[str] = Field(
+        default=None, description="Optional output path for JSON sidecar file"
+    ),
+    hed_columns: Optional[str] = Field(
+        default=None,
+        description="Comma-separated list of column names containing HED annotations (auto-detect if empty)",
+    ),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    include_non_hed_columns: bool = Field(
+        default=False, description="Whether to include non-HED column information"
+    ),
+    safe_mode: bool = Field(
+        default=False,
+        description="Enable strict directory access controls. Set to true when processing untrusted files or when enhanced security is needed. When false, allows broader file system access while still preventing path traversal attacks.",
+    ),
+) -> Dict[str, Any]:
+    """
+    Extract HED annotations from a spreadsheet file and create a JSON sidecar.
+
+    This tool automatically detects columns containing HED annotations and extracts
+    them into a BIDS-compatible JSON sidecar format. Useful for converting existing
+    HED annotations from Excel/CSV files to the proper JSON sidecar format.
+    """
+    try:
+        from pathlib import Path
+        from ..utils.validation_models import (
+            HedSidecarExtractionRequest,
+            validate_request_model,
+        )
+
+        # Parse HED columns list
+        hed_columns_list = None
+        if hed_columns:
+            hed_columns_list = [col.strip() for col in hed_columns.split(",")]
+
+        # Create request model for validation
+        request_data = HedSidecarExtractionRequest(
+            spreadsheet_file=spreadsheet_file,
+            output_path=output_path,
+            hed_columns=hed_columns,
+            schema_version=schema_version,
+            include_non_hed_columns=include_non_hed_columns,
+            safe_mode=safe_mode,
+        )
+
+        # Validate request
+        validation_result = validate_request_model(request_data)
+        if not validation_result.is_valid:
+            return error_handler.format_mcp_error(
+                MCPErrorCode.INVALID_REQUEST, validation_result.error_message
+            )
+
+        # Initialize HED wrapper
+        wrapper = HedWrapper()
+
+        # Extract HED annotations
+        extraction_result = await wrapper.extract_sidecar_from_spreadsheet(
+            spreadsheet_file=Path(spreadsheet_file),
+            output_path=Path(output_path) if output_path else None,
+            hed_columns=hed_columns_list,
+            include_non_hed_columns=include_non_hed_columns,
+            schema_version=schema_version,
+        )
+
+        return extraction_result
+
+    except FileNotFoundError as e:
+        return error_handler.format_mcp_error(
+            MCPErrorCode.INVALID_REQUEST, f"Spreadsheet file not found: {str(e)}"
+        )
+    except PermissionError as e:
+        return error_handler.format_mcp_error(
+            MCPErrorCode.INVALID_REQUEST, f"Permission denied: {str(e)}"
+        )
+    except Exception as e:
+        return error_handler.format_mcp_error(MCPErrorCode.INTERNAL_ERROR, str(e))
+
+
+@mcp.tool()
+@with_rate_limiting("merge_hed_to_spreadsheet")
+@with_resource_management("merge_hed_to_spreadsheet")
+@with_security_validation()
+async def merge_hed_to_spreadsheet(
+    spreadsheet_file: str = Field(
+        description="Path to original Excel/CSV spreadsheet file"
+    ),
+    sidecar_file: str = Field(
+        description="Path to JSON sidecar file with HED annotations"
+    ),
+    output_path: Optional[str] = Field(
+        default=None, description="Optional output path for merged spreadsheet file"
+    ),
+    merge_mode: str = Field(
+        default="add_columns",
+        description="Merge mode: 'add_columns', 'replace_existing', or 'update_existing'",
+    ),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    safe_mode: bool = Field(
+        default=False,
+        description="Enable strict directory access controls. Set to true when processing untrusted files or when enhanced security is needed. When false, allows broader file system access while still preventing path traversal attacks.",
+    ),
+) -> Dict[str, Any]:
+    """
+    Merge HED annotations from a JSON sidecar back into a spreadsheet file.
+
+    This tool takes HED annotations from a JSON sidecar file and merges them back
+    into the original spreadsheet format, creating new columns with the HED annotations.
+    Useful for creating annotated datasets or sharing HED annotations in spreadsheet format.
+    """
+    try:
+        from pathlib import Path
+        from ..utils.validation_models import (
+            HedSidecarMergeRequest,
+            validate_request_model,
+        )
+
+        # Create request model for validation
+        request_data = HedSidecarMergeRequest(
+            spreadsheet_file=spreadsheet_file,
+            sidecar_file=sidecar_file,
+            output_path=output_path,
+            merge_mode=merge_mode,
+            schema_version=schema_version,
+            safe_mode=safe_mode,
+        )
+
+        # Validate request
+        validation_result = validate_request_model(request_data)
+        if not validation_result.is_valid:
+            return error_handler.format_mcp_error(
+                MCPErrorCode.INVALID_REQUEST, validation_result.error_message
+            )
+
+        # Initialize HED wrapper
+        wrapper = HedWrapper()
+
+        # Merge HED annotations
+        merge_result = await wrapper.merge_sidecar_to_spreadsheet(
+            spreadsheet_file=Path(spreadsheet_file),
+            sidecar_file=Path(sidecar_file),
+            output_path=Path(output_path) if output_path else None,
+            merge_mode=merge_mode,
+            schema_version=schema_version,
+        )
+
+        return merge_result
+
+    except FileNotFoundError as e:
+        return error_handler.format_mcp_error(
+            MCPErrorCode.INVALID_REQUEST, f"File not found: {str(e)}"
+        )
+    except PermissionError as e:
+        return error_handler.format_mcp_error(
+            MCPErrorCode.INVALID_REQUEST, f"Permission denied: {str(e)}"
+        )
+    except Exception as e:
+        return error_handler.format_mcp_error(MCPErrorCode.INTERNAL_ERROR, str(e))
+
+
 if __name__ == "__main__":
     main()
