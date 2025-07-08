@@ -471,6 +471,213 @@ async def list_hed_schemas(ctx: Optional[Context] = None) -> str:
         return error_msg
 
 
+# HED Conversion Tools
+
+
+@mcp.tool()
+@with_rate_limiting("convert_hed_string_to_short")
+@with_resource_management("convert_hed_string_to_short")
+async def convert_hed_string_to_short(
+    hed_string: str = Field(description="HED string to convert to short form"),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    check_for_warnings: bool = Field(
+        default=True, description="Include warnings in validation before conversion"
+    ),
+) -> Dict[str, Any]:
+    """
+    Convert a HED string from long form to short form.
+
+    This tool converts HED tags from their full hierarchical path (long form) to
+    their abbreviated form (short form). For example:
+    'Event/Category/Experimental-stimulus' becomes 'Experimental-stimulus'
+
+    Args:
+        hed_string: The HED string to convert to short form
+        schema_version: HED schema version in X.Y.Z format (default: "8.3.0")
+        check_for_warnings: Whether to include validation warnings (default: True)
+
+    Returns:
+        Dict containing conversion results with success status, converted string, and any errors
+    """
+    await _initialize_hed_components()
+
+    try:
+        # Validate and sanitize inputs using Pydantic model
+        request = validate_request_model(
+            HedStringValidationRequest,
+            {
+                "hed_string": hed_string,
+                "schema_version": schema_version,
+                "check_for_warnings": check_for_warnings,
+            },
+        )
+
+        # Log the conversion request for audit
+        security_auditor.log_security_event(
+            "hed_string_conversion_request",
+            {
+                "conversion_type": "to_short",
+                "schema_version": request.schema_version,
+                "string_length": len(request.hed_string),
+                "string_hash": hash_sensitive_data(request.hed_string)[:8],
+            },
+            "INFO",
+        )
+
+        # Initialize HED wrapper
+        wrapper = HedWrapper()
+
+        # Perform conversion
+        conversion_result = await wrapper.convert_hed_string(
+            request.hed_string,
+            conversion_type="to_short",
+            schema_version=request.schema_version,
+            check_for_warnings=request.check_for_warnings,
+        )
+
+        # Add metadata to response
+        conversion_result.update(
+            {
+                "request_metadata": {
+                    "conversion_type": "to_short",
+                    "schema_version": request.schema_version,
+                    "string_length": len(request.hed_string),
+                    "conversion_timestamp": datetime.utcnow().isoformat(),
+                    "check_warnings": request.check_for_warnings,
+                }
+            }
+        )
+
+        return conversion_result
+
+    except SecurityError as e:
+        security_auditor.log_security_event(
+            "hed_string_conversion_security_error",
+            {"error": str(e), "tool": "convert_hed_string_to_short"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(e.error_code, str(e))
+
+    except RateLimitError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.RATE_LIMITED, str(e))
+
+    except TimeoutError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.TIMEOUT_ERROR, str(e))
+
+    except Exception as e:
+        logger.error(f"Unexpected error in convert_hed_string_to_short: {e}")
+        security_auditor.log_security_event(
+            "hed_string_conversion_unexpected_error",
+            {"error": str(e), "tool": "convert_hed_string_to_short"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(
+            MCPErrorCode.INTERNAL_ERROR, "Conversion failed due to internal error"
+        )
+
+
+@mcp.tool()
+@with_rate_limiting("convert_hed_string_to_long")
+@with_resource_management("convert_hed_string_to_long")
+async def convert_hed_string_to_long(
+    hed_string: str = Field(description="HED string to convert to long form"),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    check_for_warnings: bool = Field(
+        default=True, description="Include warnings in validation before conversion"
+    ),
+) -> Dict[str, Any]:
+    """
+    Convert a HED string from short form to long form.
+
+    This tool converts HED tags from their abbreviated form (short form) to
+    their full hierarchical path (long form). For example:
+    'Experimental-stimulus' becomes 'Event/Category/Experimental-stimulus'
+
+    Args:
+        hed_string: The HED string to convert to long form
+        schema_version: HED schema version in X.Y.Z format (default: "8.3.0")
+        check_for_warnings: Whether to include validation warnings (default: True)
+
+    Returns:
+        Dict containing conversion results with success status, converted string, and any errors
+    """
+    await _initialize_hed_components()
+
+    try:
+        # Validate and sanitize inputs using Pydantic model
+        request = validate_request_model(
+            HedStringValidationRequest,
+            {
+                "hed_string": hed_string,
+                "schema_version": schema_version,
+                "check_for_warnings": check_for_warnings,
+            },
+        )
+
+        # Log the conversion request for audit
+        security_auditor.log_security_event(
+            "hed_string_conversion_request",
+            {
+                "conversion_type": "to_long",
+                "schema_version": request.schema_version,
+                "string_length": len(request.hed_string),
+                "string_hash": hash_sensitive_data(request.hed_string)[:8],
+            },
+            "INFO",
+        )
+
+        # Initialize HED wrapper
+        wrapper = HedWrapper()
+
+        # Perform conversion
+        conversion_result = await wrapper.convert_hed_string(
+            request.hed_string,
+            conversion_type="to_long",
+            schema_version=request.schema_version,
+            check_for_warnings=request.check_for_warnings,
+        )
+
+        # Add metadata to response
+        conversion_result.update(
+            {
+                "request_metadata": {
+                    "conversion_type": "to_long",
+                    "schema_version": request.schema_version,
+                    "string_length": len(request.hed_string),
+                    "conversion_timestamp": datetime.utcnow().isoformat(),
+                    "check_warnings": request.check_for_warnings,
+                }
+            }
+        )
+
+        return conversion_result
+
+    except SecurityError as e:
+        security_auditor.log_security_event(
+            "hed_string_conversion_security_error",
+            {"error": str(e), "tool": "convert_hed_string_to_long"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(e.error_code, str(e))
+
+    except RateLimitError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.RATE_LIMITED, str(e))
+
+    except TimeoutError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.TIMEOUT_ERROR, str(e))
+
+    except Exception as e:
+        logger.error(f"Unexpected error in convert_hed_string_to_long: {e}")
+        security_auditor.log_security_event(
+            "hed_string_conversion_unexpected_error",
+            {"error": str(e), "tool": "convert_hed_string_to_long"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(
+            MCPErrorCode.INTERNAL_ERROR, "Conversion failed due to internal error"
+        )
+
+
 @mcp.tool()
 @with_rate_limiting("generate_hed_sidecar")
 @with_resource_management("generate_hed_sidecar")

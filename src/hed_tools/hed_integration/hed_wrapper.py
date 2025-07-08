@@ -987,6 +987,143 @@ class HEDWrapper:
                 "schema_version": schema_version or "unknown",
             }
 
+    async def convert_hed_string(
+        self,
+        hed_string: str,
+        conversion_type: str,  # 'to_short' or 'to_long'
+        schema_version: Optional[str] = None,
+        check_for_warnings: bool = True,
+    ) -> Dict[str, Any]:
+        """Convert a HED string between short and long forms.
+
+        Args:
+            hed_string: HED annotation string to convert
+            conversion_type: 'to_short' or 'to_long' indicating conversion direction
+            schema_version: Optional schema version to use (defaults to current)
+            check_for_warnings: Whether to include warnings in validation
+
+        Returns:
+            Dictionary with conversion results including converted string
+        """
+        start_time = time.time()
+
+        if not self._initialized:
+            await self.initialize()
+
+        # Load schema if different version requested
+        if (
+            schema_version
+            and schema_version != self._schema_handler.get_schema_info().version
+        ):
+            schema_result = await self._schema_handler.load_schema(schema_version)
+            if not schema_result.success:
+                return {
+                    "success": False,
+                    "converted_string": "",
+                    "errors": [
+                        f"Failed to load schema {schema_version}: {schema_result.error}"
+                    ],
+                    "warnings": [],
+                    "summary": "Schema loading failed",
+                    "processing_time": time.time() - start_time,
+                    "schema_version": schema_version or "unknown",
+                }
+
+        # Get schema
+        schema = self._schema_handler.get_schema()
+        if not schema:
+            return {
+                "success": False,
+                "converted_string": "",
+                "errors": ["No HED schema loaded"],
+                "warnings": [],
+                "summary": "No schema available for conversion",
+                "processing_time": time.time() - start_time,
+                "schema_version": schema_version or "unknown",
+            }
+
+        # Import HED validation components
+        if HedString is None or HedValidator is None:
+            return {
+                "success": False,
+                "converted_string": "",
+                "errors": ["HED library not available"],
+                "warnings": [],
+                "summary": "HED conversion library not available",
+                "processing_time": time.time() - start_time,
+                "schema_version": schema_version or "unknown",
+            }
+
+        try:
+            # First validate the string to ensure it's valid before conversion
+            validation_result = await self.validate_hed_string(
+                hed_string, schema_version, check_for_warnings
+            )
+
+            # If validation fails, return validation errors
+            if not validation_result.get("is_valid", False):
+                return {
+                    "success": False,
+                    "converted_string": "",
+                    "errors": validation_result.get("errors", []),
+                    "warnings": validation_result.get("warnings", []),
+                    "summary": "Cannot convert invalid HED string",
+                    "processing_time": time.time() - start_time,
+                    "schema_version": schema_version
+                    or self._schema_handler.get_schema_info().version,
+                }
+
+            # Create HED string object with schema
+            hed_string_obj = HedString(hed_string, schema)
+
+            # Convert based on requested type
+            if conversion_type == "to_long":
+                converted_string = hed_string_obj.get_as_form("long_tag")
+                conversion_msg = "long form"
+            elif conversion_type == "to_short":
+                converted_string = hed_string_obj.get_as_form("short_tag")
+                conversion_msg = "short form"
+            else:
+                return {
+                    "success": False,
+                    "converted_string": "",
+                    "errors": [
+                        f"Invalid conversion type: {conversion_type}. Must be 'to_short' or 'to_long'"
+                    ],
+                    "warnings": [],
+                    "summary": "Invalid conversion type specified",
+                    "processing_time": time.time() - start_time,
+                    "schema_version": schema_version
+                    or self._schema_handler.get_schema_info().version,
+                }
+
+            return {
+                "success": True,
+                "converted_string": str(converted_string),
+                "original_string": hed_string,
+                "conversion_type": conversion_type,
+                "errors": [],
+                "warnings": validation_result.get("warnings", [])
+                if check_for_warnings
+                else [],
+                "summary": f"HED string successfully converted to {conversion_msg}",
+                "processing_time": time.time() - start_time,
+                "schema_version": schema_version
+                or self._schema_handler.get_schema_info().version,
+            }
+
+        except Exception as e:
+            logger.error(f"Error converting HED string: {e}")
+            return {
+                "success": False,
+                "converted_string": "",
+                "errors": [f"Conversion error: {str(e)}"],
+                "warnings": [],
+                "summary": f"Conversion failed due to error: {str(e)}",
+                "processing_time": time.time() - start_time,
+                "schema_version": schema_version or "unknown",
+            }
+
 
 def create_hed_wrapper(
     schema_version: str = "8.3.0", config: Optional[HEDWrapperConfig] = None
