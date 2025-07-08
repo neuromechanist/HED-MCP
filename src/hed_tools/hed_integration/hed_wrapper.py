@@ -243,13 +243,13 @@ class HEDWrapper:
                     "summary": "HED string is n/a (valid)",
                     "processing_time": time.time() - start_time,
                     "schema_version": schema_version
-                    or self._schema_handler.get_current_version(),
+                    or self._schema_handler.get_schema_info().version,
                 }
 
             # Load schema if different version requested
             if (
                 schema_version
-                and schema_version != self._schema_handler.get_current_version()
+                and schema_version != self._schema_handler.get_schema_info().version
             ):
                 schema_result = await self._schema_handler.load_schema(schema_version)
                 if not schema_result.success:
@@ -288,7 +288,7 @@ class HEDWrapper:
                 }
 
             # Create HED string object and validate
-            hed_obj = HedString(hed_string)
+            hed_obj = HedString(hed_string, schema)
             validator = HedValidator(schema)
 
             # Perform validation
@@ -321,7 +321,7 @@ class HEDWrapper:
                 "summary": f"HED string {'valid' if is_valid else 'invalid'} - {len(errors)} errors, {len(warnings)} warnings",
                 "processing_time": time.time() - start_time,
                 "schema_version": schema_version
-                or self._schema_handler.get_current_version(),
+                or self._schema_handler.get_schema_info().version,
             }
 
         except Exception as e:
@@ -364,7 +364,7 @@ class HEDWrapper:
                         warnings=[],
                         statistics={},
                         processing_time=time.time() - start_time,
-                        schema_version=self._schema_handler.get_current_version(),
+                        schema_version=self._schema_handler.get_schema_info().version,
                     )
 
                 # Load events file
@@ -381,7 +381,7 @@ class HEDWrapper:
                         warnings=[],
                         statistics={},
                         processing_time=time.time() - start_time,
-                        schema_version=self._schema_handler.get_current_version(),
+                        schema_version=self._schema_handler.get_schema_info().version,
                     )
             elif isinstance(events_data, pd.DataFrame):
                 df = events_data
@@ -392,7 +392,7 @@ class HEDWrapper:
                     warnings=[],
                     statistics={},
                     processing_time=time.time() - start_time,
-                    schema_version=self._schema_handler.get_current_version(),
+                    schema_version=self._schema_handler.get_schema_info().version,
                 )
 
             # Get schema
@@ -415,7 +415,7 @@ class HEDWrapper:
                     warnings=[],
                     statistics={},
                     processing_time=time.time() - start_time,
-                    schema_version=self._schema_handler.get_current_version(),
+                    schema_version=self._schema_handler.get_schema_info().version,
                 )
 
             # Create TabularInput object
@@ -457,7 +457,7 @@ class HEDWrapper:
                 warnings=warnings,
                 statistics=statistics,
                 processing_time=time.time() - start_time,
-                schema_version=self._schema_handler.get_current_version(),
+                schema_version=self._schema_handler.get_schema_info().version,
             )
 
         except Exception as e:
@@ -468,7 +468,7 @@ class HEDWrapper:
                 warnings=[],
                 statistics={},
                 processing_time=time.time() - start_time,
-                schema_version=self._schema_handler.get_current_version(),
+                schema_version=self._schema_handler.get_schema_info().version,
             )
 
     async def generate_sidecar_template(
@@ -973,7 +973,7 @@ class HEDWrapper:
                 "summary": f"Sidecar validation {'passed' if is_valid else 'failed'} - {len(errors)} errors, {len(warnings)} warnings",
                 "processing_time": time.time() - start_time,
                 "schema_version": schema_version
-                or self._schema_handler.get_current_version(),
+                or self._schema_handler.get_schema_info().version,
             }
 
         except Exception as e:
