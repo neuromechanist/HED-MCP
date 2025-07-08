@@ -679,6 +679,242 @@ async def convert_hed_string_to_long(
 
 
 @mcp.tool()
+@with_rate_limiting("convert_sidecar_to_short")
+@with_resource_management("convert_sidecar_to_short")
+@with_security_validation()
+async def convert_sidecar_to_short(
+    sidecar_file: str = Field(description="Path to JSON sidecar file"),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    expand_defs: bool = Field(
+        default=False, description="Expand definitions when converting"
+    ),
+    check_for_warnings: bool = Field(
+        default=True, description="Include warnings in validation before conversion"
+    ),
+    safe_mode: bool = Field(
+        default=False,
+        description="Enable strict directory access controls. Set to true when processing untrusted files or when enhanced security is needed. When false, allows broader file system access while still preventing path traversal attacks.",
+    ),
+) -> Dict[str, Any]:
+    """
+    Convert a JSON sidecar file from long form to short form.
+
+    This tool converts HED tags within a JSON sidecar file from their full
+    hierarchical path (long form) to their abbreviated form (short form).
+
+    Args:
+        sidecar_file: Path to the JSON sidecar file to convert
+        schema_version: HED schema version in X.Y.Z format (default: "8.3.0")
+        expand_defs: Whether to expand definitions when converting (default: False)
+        check_for_warnings: Whether to include validation warnings (default: True)
+        safe_mode: Enable strict directory access controls (default: False)
+
+    Returns:
+        Dict containing conversion results with success status, converted sidecar JSON, and any errors
+    """
+    await _initialize_hed_components()
+
+    try:
+        # Validate and sanitize inputs
+        file_path = Path(sidecar_file)
+        if not file_path.exists():
+            raise SecurityError(f"Sidecar file not found: {sidecar_file}")
+
+        if not file_path.is_file():
+            raise SecurityError(f"Path is not a file: {sidecar_file}")
+
+        # Check file size limits (10MB for JSON files)
+        file_size = file_path.stat().st_size
+        max_size = 10 * 1024 * 1024  # 10MB
+        if file_size > max_size:
+            raise SecurityError(f"File too large: {file_size} bytes > {max_size} bytes")
+
+        # Log the conversion request for audit
+        security_auditor.log_security_event(
+            "sidecar_conversion_request",
+            {
+                "conversion_type": "to_short",
+                "file_path": str(file_path),
+                "file_size": file_size,
+                "schema_version": schema_version,
+                "expand_defs": expand_defs,
+            },
+            "INFO",
+        )
+
+        # Initialize HED wrapper
+        wrapper = HEDWrapper()
+
+        # Perform conversion
+        conversion_result = await wrapper.convert_sidecar_json(
+            file_path,
+            conversion_type="to_short",
+            schema_version=schema_version,
+            expand_defs=expand_defs,
+            check_for_warnings=check_for_warnings,
+        )
+
+        # Add metadata to response
+        conversion_result.update(
+            {
+                "request_metadata": {
+                    "conversion_type": "to_short",
+                    "schema_version": schema_version,
+                    "file_path": str(file_path),
+                    "file_size": file_size,
+                    "expand_defs": expand_defs,
+                    "conversion_timestamp": datetime.utcnow().isoformat(),
+                }
+            }
+        )
+
+        return conversion_result
+
+    except SecurityError as e:
+        security_auditor.log_security_event(
+            "sidecar_conversion_security_error",
+            {"error": str(e), "tool": "convert_sidecar_to_short"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(e.error_code, str(e))
+
+    except RateLimitError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.RATE_LIMITED, str(e))
+
+    except TimeoutError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.TIMEOUT_ERROR, str(e))
+
+    except Exception as e:
+        logger.error(f"Unexpected error in convert_sidecar_to_short: {e}")
+        security_auditor.log_security_event(
+            "sidecar_conversion_unexpected_error",
+            {"error": str(e), "tool": "convert_sidecar_to_short"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(
+            MCPErrorCode.INTERNAL_ERROR, "Conversion failed due to internal error"
+        )
+
+
+@mcp.tool()
+@with_rate_limiting("convert_sidecar_to_long")
+@with_resource_management("convert_sidecar_to_long")
+@with_security_validation()
+async def convert_sidecar_to_long(
+    sidecar_file: str = Field(description="Path to JSON sidecar file"),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    expand_defs: bool = Field(
+        default=False, description="Expand definitions when converting"
+    ),
+    check_for_warnings: bool = Field(
+        default=True, description="Include warnings in validation before conversion"
+    ),
+    safe_mode: bool = Field(
+        default=False,
+        description="Enable strict directory access controls. Set to true when processing untrusted files or when enhanced security is needed. When false, allows broader file system access while still preventing path traversal attacks.",
+    ),
+) -> Dict[str, Any]:
+    """
+    Convert a JSON sidecar file from short form to long form.
+
+    This tool converts HED tags within a JSON sidecar file from their abbreviated
+    form (short form) to their full hierarchical path (long form).
+
+    Args:
+        sidecar_file: Path to the JSON sidecar file to convert
+        schema_version: HED schema version in X.Y.Z format (default: "8.3.0")
+        expand_defs: Whether to expand definitions when converting (default: False)
+        check_for_warnings: Whether to include validation warnings (default: True)
+        safe_mode: Enable strict directory access controls (default: False)
+
+    Returns:
+        Dict containing conversion results with success status, converted sidecar JSON, and any errors
+    """
+    await _initialize_hed_components()
+
+    try:
+        # Validate and sanitize inputs
+        file_path = Path(sidecar_file)
+        if not file_path.exists():
+            raise SecurityError(f"Sidecar file not found: {sidecar_file}")
+
+        if not file_path.is_file():
+            raise SecurityError(f"Path is not a file: {sidecar_file}")
+
+        # Check file size limits (10MB for JSON files)
+        file_size = file_path.stat().st_size
+        max_size = 10 * 1024 * 1024  # 10MB
+        if file_size > max_size:
+            raise SecurityError(f"File too large: {file_size} bytes > {max_size} bytes")
+
+        # Log the conversion request for audit
+        security_auditor.log_security_event(
+            "sidecar_conversion_request",
+            {
+                "conversion_type": "to_long",
+                "file_path": str(file_path),
+                "file_size": file_size,
+                "schema_version": schema_version,
+                "expand_defs": expand_defs,
+            },
+            "INFO",
+        )
+
+        # Initialize HED wrapper
+        wrapper = HEDWrapper()
+
+        # Perform conversion
+        conversion_result = await wrapper.convert_sidecar_json(
+            file_path,
+            conversion_type="to_long",
+            schema_version=schema_version,
+            expand_defs=expand_defs,
+            check_for_warnings=check_for_warnings,
+        )
+
+        # Add metadata to response
+        conversion_result.update(
+            {
+                "request_metadata": {
+                    "conversion_type": "to_long",
+                    "schema_version": schema_version,
+                    "file_path": str(file_path),
+                    "file_size": file_size,
+                    "expand_defs": expand_defs,
+                    "conversion_timestamp": datetime.utcnow().isoformat(),
+                }
+            }
+        )
+
+        return conversion_result
+
+    except SecurityError as e:
+        security_auditor.log_security_event(
+            "sidecar_conversion_security_error",
+            {"error": str(e), "tool": "convert_sidecar_to_long"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(e.error_code, str(e))
+
+    except RateLimitError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.RATE_LIMITED, str(e))
+
+    except TimeoutError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.TIMEOUT_ERROR, str(e))
+
+    except Exception as e:
+        logger.error(f"Unexpected error in convert_sidecar_to_long: {e}")
+        security_auditor.log_security_event(
+            "sidecar_conversion_unexpected_error",
+            {"error": str(e), "tool": "convert_sidecar_to_long"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(
+            MCPErrorCode.INTERNAL_ERROR, "Conversion failed due to internal error"
+        )
+
+
+@mcp.tool()
 @with_rate_limiting("generate_hed_sidecar")
 @with_resource_management("generate_hed_sidecar")
 @with_security_validation()

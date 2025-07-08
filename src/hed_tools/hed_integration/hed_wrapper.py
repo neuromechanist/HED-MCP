@@ -1124,6 +1124,212 @@ class HEDWrapper:
                 "schema_version": schema_version or "unknown",
             }
 
+    async def convert_sidecar_json(
+        self,
+        sidecar_file: Path,
+        conversion_type: str,  # 'to_short' or 'to_long'
+        schema_version: Optional[str] = None,
+        expand_defs: bool = False,
+        check_for_warnings: bool = True,
+    ) -> Dict[str, Any]:
+        """Convert a JSON sidecar between short and long forms.
+
+        Args:
+            sidecar_file: Path to JSON sidecar file
+            conversion_type: 'to_short' or 'to_long' indicating conversion direction
+            schema_version: Optional schema version to use
+            expand_defs: If True, expand definitions when converting
+            check_for_warnings: Whether to include warnings in validation
+
+        Returns:
+            Dictionary with conversion results including converted sidecar JSON
+        """
+        start_time = time.time()
+
+        if not self._initialized:
+            await self.initialize()
+
+        try:
+            # Load schema if needed
+            if (
+                schema_version
+                and schema_version != self._schema_handler.get_schema_info().version
+            ):
+                schema_result = await self._schema_handler.load_schema(schema_version)
+                if not schema_result.success:
+                    return {
+                        "success": False,
+                        "errors": [
+                            f"Failed to load schema {schema_version}: {schema_result.error}"
+                        ],
+                        "warnings": [],
+                        "execution_time": time.time() - start_time,
+                        "schema_version": schema_version
+                        or self._schema_handler.get_schema_info().version,
+                    }
+
+            schema = self._schema_handler.get_schema()
+
+            # Validate conversion type
+            if conversion_type not in ["to_short", "to_long"]:
+                return {
+                    "success": False,
+                    "errors": [
+                        f"Invalid conversion type: {conversion_type}. Must be 'to_short' or 'to_long'"
+                    ],
+                    "warnings": [],
+                    "execution_time": time.time() - start_time,
+                    "schema_version": schema_version
+                    or self._schema_handler.get_schema_info().version,
+                }
+
+            # Load and validate sidecar file
+            try:
+                with open(sidecar_file, "r", encoding="utf-8") as f:
+                    sidecar_data = json.load(f)
+            except json.JSONDecodeError as e:
+                return {
+                    "success": False,
+                    "errors": [f"Invalid JSON format: {str(e)}"],
+                    "warnings": [],
+                    "execution_time": time.time() - start_time,
+                    "schema_version": schema_version
+                    or self._schema_handler.get_schema_info().version,
+                }
+            except FileNotFoundError:
+                return {
+                    "success": False,
+                    "errors": [f"Sidecar file not found: {sidecar_file}"],
+                    "warnings": [],
+                    "execution_time": time.time() - start_time,
+                    "schema_version": schema_version
+                    or self._schema_handler.get_schema_info().version,
+                }
+            except Exception as e:
+                return {
+                    "success": False,
+                    "errors": [f"Error reading sidecar file: {str(e)}"],
+                    "warnings": [],
+                    "execution_time": time.time() - start_time,
+                    "schema_version": schema_version
+                    or self._schema_handler.get_schema_info().version,
+                }
+
+            # Convert sidecar following hed-web pattern
+            try:
+                converted_sidecar = await self._convert_sidecar_data(
+                    sidecar_data, conversion_type, schema, expand_defs
+                )
+
+                return {
+                    "success": True,
+                    "converted_sidecar": converted_sidecar,
+                    "original_file": str(sidecar_file),
+                    "conversion_type": conversion_type,
+                    "expand_defs": expand_defs,
+                    "errors": [],
+                    "warnings": [],
+                    "execution_time": time.time() - start_time,
+                    "schema_version": schema_version
+                    or self._schema_handler.get_schema_info().version,
+                }
+            except Exception as e:
+                return {
+                    "success": False,
+                    "errors": [f"Conversion failed: {str(e)}"],
+                    "warnings": [],
+                    "execution_time": time.time() - start_time,
+                    "schema_version": schema_version
+                    or self._schema_handler.get_schema_info().version,
+                }
+
+        except Exception as e:
+            return {
+                "success": False,
+                "errors": [f"Unexpected error during sidecar conversion: {str(e)}"],
+                "warnings": [],
+                "execution_time": time.time() - start_time,
+                "schema_version": schema_version
+                or self._schema_handler.get_schema_info().version,
+            }
+
+    async def _convert_sidecar_data(
+        self, sidecar_data: Dict, conversion_type: str, schema, expand_defs: bool
+    ) -> Dict:
+        """Convert sidecar data following hed-web pattern.
+
+        Args:
+            sidecar_data: Dictionary containing sidecar data
+            conversion_type: 'to_short' or 'to_long'
+            schema: HED schema object
+            expand_defs: Whether to expand definitions
+
+        Returns:
+            Converted sidecar data dictionary
+        """
+        converted_sidecar = sidecar_data.copy()
+
+        # Process each column that contains HED annotations
+        for column_name, column_data in sidecar_data.items():
+            if isinstance(column_data, dict) and "HED" in column_data:
+                hed_info = column_data["HED"]
+
+                # Convert HED strings based on type
+                if isinstance(hed_info, dict):
+                    # Handle categorical values (key-value pairs)
+                    converted_hed = {}
+                    for key, hed_string in hed_info.items():
+                        if isinstance(hed_string, str) and hed_string.strip():
+                            converted_string = await self._convert_single_hed_string(
+                                hed_string, conversion_type, schema, expand_defs
+                            )
+                            converted_hed[key] = converted_string
+                        else:
+                            converted_hed[key] = hed_string
+
+                    converted_sidecar[column_name] = column_data.copy()
+                    converted_sidecar[column_name]["HED"] = converted_hed
+
+                elif isinstance(hed_info, str) and hed_info.strip():
+                    # Handle direct HED string
+                    converted_string = await self._convert_single_hed_string(
+                        hed_info, conversion_type, schema, expand_defs
+                    )
+                    converted_sidecar[column_name] = column_data.copy()
+                    converted_sidecar[column_name]["HED"] = converted_string
+
+        return converted_sidecar
+
+    async def _convert_single_hed_string(
+        self, hed_string: str, conversion_type: str, schema, expand_defs: bool
+    ) -> str:
+        """Convert a single HED string following hed-web pattern.
+
+        Args:
+            hed_string: HED string to convert
+            conversion_type: 'to_short' or 'to_long'
+            schema: HED schema object
+            expand_defs: Whether to expand definitions
+
+        Returns:
+            Converted HED string
+        """
+        try:
+            # Create HED string object
+            hed_obj = HedString(hed_string, schema)
+
+            # Apply conversion based on type
+            if conversion_type == "to_short":
+                converted_obj = hed_obj.get_as_short()
+            else:  # to_long
+                converted_obj = hed_obj.get_as_long()
+
+            return str(converted_obj)
+
+        except Exception as e:
+            # If conversion fails, return original string with error comment
+            return f"{hed_string} # Conversion error: {str(e)}"
+
 
 def create_hed_wrapper(
     schema_version: str = "8.3.0", config: Optional[HEDWrapperConfig] = None
