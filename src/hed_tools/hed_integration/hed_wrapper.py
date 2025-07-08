@@ -1320,6 +1320,271 @@ class HEDWrapper:
 
         return summary
 
+    async def search_hed_string(
+        self,
+        search_query: str,
+        search_in: str = "schema",  # "schema", "string", or "both"
+        hed_string: Optional[str] = None,
+        schema_version: Optional[str] = None,
+        search_type: str = "contains",  # "contains", "exact", "startswith", "regex"
+        case_sensitive: bool = False,
+        max_results: int = 50,
+    ) -> Dict[str, Any]:
+        """
+        Search for HED tags or patterns in schema or HED strings.
+
+        Args:
+            search_query: Text to search for
+            search_in: Where to search ("schema", "string", or "both")
+            hed_string: HED string to search in (required if search_in includes "string")
+            schema_version: HED schema version to use
+            search_type: Type of search (contains, exact, startswith, regex)
+            case_sensitive: Whether search should be case sensitive
+            max_results: Maximum number of results to return
+
+        Returns:
+            Dict containing search results and metadata
+        """
+        start_time = time.time()
+
+        try:
+            # Load schema if needed
+            if schema_version and schema_version != self.config.hed_schema.version:
+                await self.load_schema(schema_version)
+
+            # Ensure we're initialized
+            if not self._initialized:
+                await self.initialize()
+
+            # Initialize results
+            search_result = {
+                "search_query": search_query,
+                "search_in": search_in,
+                "search_type": search_type,
+                "case_sensitive": case_sensitive,
+                "schema_version": schema_version or self.config.hed_schema.version,
+                "processing_time": 0.0,
+                "total_results": 0,
+                "schema_matches": [],
+                "string_matches": [],
+                "summary": "",
+            }
+
+            # Perform schema search
+            if search_in in ["schema", "both"]:
+                schema_matches = await self._search_in_schema(
+                    search_query, search_type, case_sensitive, max_results
+                )
+                search_result["schema_matches"] = schema_matches
+
+            # Perform string search
+            if search_in in ["string", "both"] and hed_string:
+                string_matches = await self._search_in_string(
+                    hed_string, search_query, search_type, case_sensitive, max_results
+                )
+                search_result["string_matches"] = string_matches
+            elif search_in in ["string", "both"] and not hed_string:
+                search_result["error"] = "HED string required for string search"
+                search_result["processing_time"] = time.time() - start_time
+                return search_result
+
+            # Calculate total results
+            search_result["total_results"] = len(search_result["schema_matches"]) + len(
+                search_result["string_matches"]
+            )
+
+            # Generate summary
+            search_result["summary"] = self._generate_search_summary(search_result)
+
+            search_result["processing_time"] = time.time() - start_time
+
+            return search_result
+
+        except Exception as e:
+            logger.error(f"Error in search_hed_string: {e}")
+            return {
+                "error": str(e),
+                "search_query": search_query,
+                "search_in": search_in,
+                "search_type": search_type,
+                "processing_time": time.time() - start_time,
+                "total_results": 0,
+                "schema_matches": [],
+                "string_matches": [],
+                "summary": f"Search failed: {str(e)}",
+            }
+
+    async def _search_in_schema(
+        self, query: str, search_type: str, case_sensitive: bool, max_results: int
+    ) -> List[Dict[str, Any]]:
+        """Search for query in the HED schema tags."""
+        matches = []
+
+        try:
+            # Get all schema tags
+            all_tags = self._schema_handler.get_all_schema_tags()
+            if not all_tags:
+                return matches
+
+            # Prepare search query
+            search_query = query if case_sensitive else query.lower()
+
+            # Search through tags
+            for tag in all_tags:
+                tag_to_search = tag if case_sensitive else tag.lower()
+
+                match_found = False
+                match_info = {
+                    "tag": tag,
+                    "match_type": "schema",
+                    "match_location": "tag_name",
+                    "context": "",
+                }
+
+                if search_type == "exact":
+                    if tag_to_search == search_query:
+                        match_found = True
+                elif search_type == "contains":
+                    if search_query in tag_to_search:
+                        match_found = True
+                        # Add context showing where the match occurred
+                        start_idx = tag_to_search.find(search_query)
+                        context_start = max(0, start_idx - 10)
+                        context_end = min(len(tag), start_idx + len(query) + 10)
+                        match_info["context"] = tag[context_start:context_end]
+                elif search_type == "startswith":
+                    if tag_to_search.startswith(search_query):
+                        match_found = True
+                elif search_type == "regex":
+                    import re
+
+                    flags = 0 if case_sensitive else re.IGNORECASE
+                    if re.search(search_query, tag_to_search, flags):
+                        match_found = True
+
+                if match_found:
+                    matches.append(match_info)
+                    if len(matches) >= max_results:
+                        break
+
+        except Exception as e:
+            logger.error(f"Error searching schema: {e}")
+
+        return matches
+
+    async def _search_in_string(
+        self,
+        hed_string: str,
+        query: str,
+        search_type: str,
+        case_sensitive: bool,
+        max_results: int,
+    ) -> List[Dict[str, Any]]:
+        """Search for query in a HED string."""
+        matches = []
+
+        try:
+            # Prepare search query
+            search_query = query if case_sensitive else query.lower()
+
+            # Parse the string to extract individual tags
+            tags = self._extract_tags_from_string(hed_string)
+
+            for tag in tags:
+                tag_to_search = tag if case_sensitive else tag.lower()
+
+                match_found = False
+                match_info = {
+                    "tag": tag,
+                    "match_type": "string",
+                    "match_location": "hed_string",
+                    "context": "",
+                    "full_string": hed_string,
+                }
+
+                if search_type == "exact":
+                    if tag_to_search.strip() == search_query:
+                        match_found = True
+                elif search_type == "contains":
+                    if search_query in tag_to_search:
+                        match_found = True
+                        # Add context
+                        match_info["context"] = tag.strip()
+                elif search_type == "startswith":
+                    if tag_to_search.strip().startswith(search_query):
+                        match_found = True
+                elif search_type == "regex":
+                    import re
+
+                    flags = 0 if case_sensitive else re.IGNORECASE
+                    if re.search(search_query, tag_to_search, flags):
+                        match_found = True
+
+                if match_found:
+                    matches.append(match_info)
+                    if len(matches) >= max_results:
+                        break
+
+        except Exception as e:
+            logger.error(f"Error searching string: {e}")
+
+        return matches
+
+    def _extract_tags_from_string(self, hed_string: str) -> List[str]:
+        """Extract individual tags from a HED string."""
+        # Simple tag extraction - split by commas and clean up
+        # This handles basic cases; more complex parsing might be needed for nested groups
+        tags = []
+
+        # Remove parentheses and split by commas
+        cleaned = hed_string.replace("(", "").replace(")", "")
+        parts = cleaned.split(",")
+
+        for part in parts:
+            tag = part.strip()
+            if tag:
+                tags.append(tag)
+
+        return tags
+
+    def _generate_search_summary(self, search_result: Dict[str, Any]) -> str:
+        """Generate a human-readable search summary."""
+        query = search_result["search_query"]
+        search_in = search_result["search_in"]
+        total = search_result["total_results"]
+        schema_count = len(search_result["schema_matches"])
+        string_count = len(search_result["string_matches"])
+
+        summary = f"Search Results for '{query}'\n"
+        summary += f"Search Type: {search_result['search_type']}\n"
+        summary += f"Case Sensitive: {search_result['case_sensitive']}\n"
+        summary += f"Total Results: {total}\n\n"
+
+        if search_in in ["schema", "both"] and schema_count > 0:
+            summary += f"Schema Matches: {schema_count}\n"
+            # Show first few matches
+            for i, match in enumerate(search_result["schema_matches"][:5]):
+                summary += f"  {i+1}. {match['tag']}\n"
+            if schema_count > 5:
+                summary += f"  ... and {schema_count - 5} more\n"
+
+        if search_in in ["string", "both"] and string_count > 0:
+            summary += f"String Matches: {string_count}\n"
+            # Show first few matches
+            for i, match in enumerate(search_result["string_matches"][:5]):
+                summary += f"  {i+1}. {match['tag']}\n"
+            if string_count > 5:
+                summary += f"  ... and {string_count - 5} more\n"
+
+        if total == 0:
+            summary += "No matches found.\n"
+            summary += "Try:\n"
+            summary += "- Different search terms\n"
+            summary += "- Less specific search (use 'contains' instead of 'exact')\n"
+            summary += "- Check spelling and try case-insensitive search\n"
+
+        return summary
+
     async def convert_hed_string(
         self,
         hed_string: str,

@@ -253,6 +253,57 @@ class HedQualityCheckRequest(BaseModel):
         extra = "forbid"
 
 
+class HedSearchRequest(BaseModel):
+    """Validation model for HED search requests."""
+
+    search_query: str = Field(
+        ..., min_length=1, max_length=200, description="Text to search for"
+    )
+    search_in: str = Field(
+        default="schema",
+        pattern="^(schema|string|both)$",
+        description="Where to search: 'schema', 'string', or 'both'",
+    )
+    hed_string: Optional[str] = Field(
+        default=None,
+        max_length=10000,
+        description="HED string to search in (required if search_in includes 'string')",
+    )
+    schema_version: str = Field(
+        default="8.3.0", description="HED schema version to use for search"
+    )
+    search_type: str = Field(
+        default="contains",
+        pattern="^(contains|exact|startswith|regex)$",
+        description="Type of search: 'contains', 'exact', 'startswith', 'regex'",
+    )
+    case_sensitive: bool = Field(
+        default=False, description="Whether search should be case sensitive"
+    )
+    max_results: int = Field(
+        default=50,
+        ge=1,
+        le=200,
+        description="Maximum number of results to return (1-200)",
+    )
+
+    @validator("hed_string")
+    def validate_hed_string_if_needed(cls, v, values):
+        """Ensure hed_string is provided when searching in strings."""
+        search_in = values.get("search_in", "schema")
+        if search_in in ["string", "both"] and not v:
+            raise ValueError("hed_string is required when search_in includes 'string'")
+        return v
+
+    @validator("schema_version")
+    def validate_schema_version(cls, v):
+        """Validate schema version format."""
+        return HedVersionValidator.validate_version(v)
+
+    class Config:
+        extra = "forbid"
+
+
 class HedSidecarGenerationRequest(BaseModel):
     """Validation model for HED sidecar generation requests."""
 

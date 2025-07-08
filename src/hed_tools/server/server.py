@@ -41,6 +41,7 @@ from ..utils.validation_models import (
     HedEventsValidationRequest,
     HedSidecarValidationRequest,
     HedQualityCheckRequest,
+    HedSearchRequest,
     validate_request_model,
 )
 
@@ -2054,6 +2055,174 @@ specification documentation and the hedtools community resources.
     return rules
 
 
+@mcp.resource("hed://examples/practical")
+async def get_hed_practical_examples() -> str:
+    """
+    Provide practical HED annotation examples for common experimental scenarios.
+
+    Returns comprehensive examples showing proper HED usage for typical
+    neuroscience experiments and BIDS datasets.
+    """
+    await _initialize_hed_components()
+
+    examples = """
+Practical HED Annotation Examples
+================================
+
+## 1. VISUAL STIMULUS EXPERIMENTS
+
+### Basic Visual Stimulus
+"Sensory-event/Visual, Experimental-stimulus, (Property/Sensory-property/Sensory-attribute/Visual-attribute/Color/CSS-color/Red-color/Red, Property/Physical-property/Spatial-property/Size/Area/100 px2)"
+
+### Face Perception Task
+"Sensory-event/Visual, Experimental-stimulus/Def-expand/Face-image, (Attribute/Cognitive/Categorization/Face, Property/Informational-property/Label/stimulus-type)"
+
+### Visual Attention Cue
+"Sensory-event/Visual, Experimental-stimulus, (Property/Sensory-property/Sensory-attribute/Visual-attribute/Location/Center, Property/Informational-property/Temporal-value/Duration/0.2 s)"
+
+## 2. AUDITORY EXPERIMENTS
+
+### Pure Tone Stimulus
+"Sensory-event/Auditory, Experimental-stimulus, (Property/Sensory-property/Sensory-attribute/Auditory-attribute/Sound-intensity/60 dB, Property/Sensory-property/Sensory-attribute/Auditory-attribute/Frequency/1000 Hz)"
+
+### Speech Stimulus
+"Sensory-event/Auditory, Experimental-stimulus, (Attribute/Cognitive/Language/Speech, Property/Informational-property/Label/word-stimulus)"
+
+## 3. MOTOR RESPONSES
+
+### Button Press Response
+"Agent-action/Response, (Attribute/Sensory/Motor/Button-press, Property/Physical-property/Temporal-property/Response-time/350 ms)"
+
+### Correct Response
+"Agent-action/Response, (Attribute/Cognitive/Performance/Correct, Property/Informational-property/Feedback/Positive)"
+
+### Error Response
+"Agent-action/Response, (Attribute/Cognitive/Performance/Error, Property/Informational-property/Feedback/Negative)"
+
+## 4. TASK STRUCTURE
+
+### Trial Onset
+"Experimental-procedure/Task, (Attribute/Temporal/Onset, Property/Informational-property/Label/trial-start)"
+
+### Block Transition
+"Experimental-procedure/Task, (Attribute/Temporal/Transition, Property/Informational-property/Label/block-change)"
+
+### Rest Period
+"Experimental-procedure/Task, (Attribute/Temporal/Offset, Property/Informational-property/Condition/Rest)"
+
+## 5. COGNITIVE PROCESSES
+
+### Working Memory Task
+"Agent-action/Cognitive, (Attribute/Cognitive/Memory/Working-memory, Property/Informational-property/Condition/n-back-2)"
+
+### Decision Making
+"Agent-action/Cognitive, (Attribute/Cognitive/Decision, Property/Informational-property/Choice/binary-choice)"
+
+### Attention Focus
+"Agent-action/Cognitive, (Attribute/Cognitive/Attention/Focused-attention, Property/Informational-property/Target/visual-target)"
+
+## 6. EXPERIMENTAL CONDITIONS
+
+### Congruent Condition
+"Experimental-procedure/Task, (Attribute/Cognitive/Congruency/Congruent, Property/Informational-property/Condition/flanker-congruent)"
+
+### Incongruent Condition
+"Experimental-procedure/Task, (Attribute/Cognitive/Congruency/Incongruent, Property/Informational-property/Condition/flanker-incongruent)"
+
+### High Load Condition
+"Experimental-procedure/Task, (Attribute/Cognitive/Load/High-load, Property/Informational-property/Condition/dual-task)"
+
+## 7. PHYSIOLOGICAL EVENTS
+
+### Eye Blink Artifact
+"Physiological-event/Eye-movement, (Attribute/Physiological/Artifact/Eye-blink, Property/Physical-property/Temporal-property/Duration/150 ms)"
+
+### Muscle Artifact
+"Physiological-event/Muscle-activity, (Attribute/Physiological/Artifact/EMG, Property/Informational-property/Location/facial-muscle)"
+
+## 8. SIDECAR JSON EXAMPLES
+
+### Categorical Column Mapping
+```json
+{
+  "stimulus_type": {
+    "HED": {
+      "face": "Sensory-event/Visual, Experimental-stimulus, Attribute/Cognitive/Categorization/Face",
+      "house": "Sensory-event/Visual, Experimental-stimulus, Attribute/Cognitive/Categorization/Building",
+      "scrambled": "Sensory-event/Visual, Experimental-stimulus, Attribute/Visual/Pattern/Scrambled"
+    }
+  }
+}
+```
+
+### Numerical Column with Units
+```json
+{
+  "reaction_time": {
+    "HED": "Agent-action/Response, Property/Physical-property/Temporal-property/Response-time/# ms"
+  }
+}
+```
+
+### Definition Example
+```json
+{
+  "trial_type": {
+    "HED": {
+      "target": "Def/Target-stimulus",
+      "distractor": "Def/Distractor-stimulus"
+    }
+  },
+  "HED": {
+    "Def/Target-stimulus": "(Sensory-event/Visual, Experimental-stimulus, (Attribute/Cognitive/Target, Property/Informational-property/Relevance/Relevant))",
+    "Def/Distractor-stimulus": "(Sensory-event/Visual, Experimental-stimulus, (Attribute/Cognitive/Distractor, Property/Informational-property/Relevance/Irrelevant))"
+  }
+}
+```
+
+## 9. COMMON PATTERNS
+
+### Time-locked Events
+- Always include Duration when event has measurable duration
+- Use onset time for precise temporal alignment
+- Add temporal context (before/after other events)
+
+### Multi-modal Experiments
+- Combine sensory modalities: "Sensory-event/Visual, Sensory-event/Auditory"
+- Use Property tags to specify cross-modal relationships
+- Maintain temporal synchronization information
+
+### Behavioral Analysis
+- Include performance metrics (accuracy, response time)
+- Tag error types for analysis filtering
+- Use consistent condition labeling across trials
+
+## 10. BEST PRACTICES
+
+### Tag Selection
+• Use specific rather than general tags when possible
+• Include both sensory and cognitive aspects of stimuli
+• Add context information for analysis filtering
+
+### Organization
+• Group related tags with parentheses for clarity
+• Use definitions for repeated complex annotations
+• Maintain consistent labeling conventions
+
+### Validation
+• Always validate against current HED schema
+• Check for deprecated tags and update regularly
+• Test annotations with actual analysis pipelines
+
+---
+
+These examples follow HED 8.3.0 standards and current best practices
+used in the neuroscience research community and BIDS datasets.
+"""
+
+    return examples
+
+
 def _verify_migration():
     """Verify FastMCP migration completed successfully."""
     try:
@@ -2751,6 +2920,123 @@ async def check_hed_quality(
         security_auditor.log_security_event(
             "quality_check_unexpected_error",
             {"error": str(e), "tool": "check_hed_quality"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(MCPErrorCode.INTERNAL_ERROR, str(e))
+
+
+@mcp.tool()
+@with_rate_limiting("search_hed_string")
+@with_resource_management("search_hed_string")
+async def search_hed_string(
+    search_query: str = Field(description="Text to search for"),
+    search_in: str = Field(
+        default="schema",
+        description="Where to search: 'schema', 'string', or 'both'",
+    ),
+    hed_string: Optional[str] = Field(
+        default=None,
+        description="HED string to search in (required if search_in includes 'string')",
+    ),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    search_type: str = Field(
+        default="contains",
+        description="Type of search: 'contains', 'exact', 'startswith', 'regex'",
+    ),
+    case_sensitive: bool = Field(
+        default=False, description="Whether search should be case sensitive"
+    ),
+    max_results: int = Field(
+        default=50, description="Maximum number of results to return (1-200)"
+    ),
+) -> Dict[str, Any]:
+    """
+    Search for HED tags or patterns in schema or HED strings.
+
+    Supports multiple search types and can search in HED schema tags,
+    within provided HED strings, or both. Useful for exploring available
+    tags, finding specific patterns, or validating tag usage.
+    """
+    try:
+        # Validate and sanitize inputs using Pydantic model
+        request = validate_request_model(
+            HedSearchRequest,
+            {
+                "search_query": search_query,
+                "search_in": search_in,
+                "hed_string": hed_string,
+                "schema_version": schema_version,
+                "search_type": search_type,
+                "case_sensitive": case_sensitive,
+                "max_results": max_results,
+            },
+        )
+
+        # Log the search request for audit
+        security_auditor.log_security_event(
+            "hed_search_request",
+            {
+                "search_query": request.search_query,
+                "search_in": request.search_in,
+                "search_type": request.search_type,
+                "schema_version": request.schema_version,
+                "case_sensitive": request.case_sensitive,
+                "max_results": request.max_results,
+                "has_hed_string": request.hed_string is not None,
+            },
+            "INFO",
+        )
+
+        # Initialize HED wrapper
+        wrapper = HedWrapper()
+
+        # Perform search
+        search_result = await wrapper.search_hed_string(
+            search_query=request.search_query,
+            search_in=request.search_in,
+            hed_string=request.hed_string,
+            schema_version=request.schema_version,
+            search_type=request.search_type,
+            case_sensitive=request.case_sensitive,
+            max_results=request.max_results,
+        )
+
+        # Add metadata to response
+        search_result.update(
+            {
+                "request_metadata": {
+                    "search_query": request.search_query,
+                    "search_in": request.search_in,
+                    "search_type": request.search_type,
+                    "schema_version": request.schema_version,
+                    "search_timestamp": datetime.utcnow().isoformat(),
+                    "case_sensitive": request.case_sensitive,
+                    "max_results": request.max_results,
+                }
+            }
+        )
+
+        return search_result
+
+    except SecurityError as e:
+        security_auditor.log_security_event(
+            "hed_search_security_error",
+            {"error": str(e), "tool": "search_hed_string"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(e.error_code, str(e))
+
+    except RateLimitError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.RATE_LIMITED, str(e))
+
+    except TimeoutError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.TIMEOUT_ERROR, str(e))
+
+    except Exception as e:
+        logger.error(f"Unexpected error in search_hed_string: {e}")
+        security_auditor.log_security_event(
+            "hed_search_unexpected_error",
+            {"error": str(e), "tool": "search_hed_string"},
             "ERROR",
         )
         return error_handler.format_mcp_error(MCPErrorCode.INTERNAL_ERROR, str(e))
