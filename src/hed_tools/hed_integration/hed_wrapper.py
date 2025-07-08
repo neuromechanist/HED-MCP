@@ -1585,6 +1585,463 @@ class HEDWrapper:
 
         return summary
 
+    async def extract_sidecar_from_spreadsheet(
+        self,
+        spreadsheet_file: Path,
+        output_path: Optional[Path] = None,
+        hed_columns: Optional[List[str]] = None,
+        include_non_hed_columns: bool = False,
+        schema_version: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Extract HED annotations from a spreadsheet to create a JSON sidecar.
+
+        Args:
+            spreadsheet_file: Path to Excel/CSV file with HED annotations
+            output_path: Optional output path for JSON sidecar
+            hed_columns: List of columns containing HED annotations (auto-detect if None)
+            include_non_hed_columns: Whether to include non-HED metadata in sidecar
+            schema_version: HED schema version for validation
+
+        Returns:
+            Dict containing extraction results and sidecar data
+        """
+        start_time = time.time()
+
+        try:
+            # Load schema if needed
+            if schema_version and schema_version != self.config.hed_schema.version:
+                await self.load_schema(schema_version)
+
+            # Ensure we're initialized
+            if not self._initialized:
+                await self.initialize()
+
+            # Initialize result
+            extraction_result = {
+                "success": False,
+                "sidecar_data": {},
+                "extracted_columns": [],
+                "processing_time": 0.0,
+                "warnings": [],
+                "errors": [],
+                "output_path": str(output_path) if output_path else None,
+                "summary": "",
+            }
+
+            # Read spreadsheet
+            try:
+                if spreadsheet_file.suffix.lower() in [".xlsx", ".xls"]:
+                    import pandas as pd
+
+                    df = pd.read_excel(spreadsheet_file)
+                elif spreadsheet_file.suffix.lower() == ".csv":
+                    import pandas as pd
+
+                    df = pd.read_csv(spreadsheet_file)
+                else:
+                    raise ValueError(
+                        f"Unsupported file format: {spreadsheet_file.suffix}"
+                    )
+
+            except Exception as e:
+                extraction_result["errors"].append(
+                    f"Error reading spreadsheet: {str(e)}"
+                )
+                extraction_result["processing_time"] = time.time() - start_time
+                extraction_result["summary"] = "Failed to read spreadsheet file"
+                return extraction_result
+
+            # Auto-detect HED columns if not provided
+            if hed_columns is None:
+                hed_columns = self._detect_hed_columns(df)
+
+            if not hed_columns:
+                extraction_result["warnings"].append(
+                    "No HED columns detected in spreadsheet"
+                )
+                extraction_result["processing_time"] = time.time() - start_time
+                extraction_result["summary"] = "No HED annotations found to extract"
+                return extraction_result
+
+            # Extract HED annotations
+            sidecar_data = {}
+
+            for column in hed_columns:
+                if column not in df.columns:
+                    extraction_result["warnings"].append(
+                        f"Column '{column}' not found in spreadsheet"
+                    )
+                    continue
+
+                # Get unique values from the column
+                unique_values = df[column].dropna().unique()
+
+                if len(unique_values) == 0:
+                    extraction_result["warnings"].append(
+                        f"Column '{column}' contains no data"
+                    )
+                    continue
+
+                # Check if this looks like a categorical or continuous column
+                is_categorical = self._is_categorical_column(unique_values)
+
+                if is_categorical:
+                    # Create categorical mapping
+                    hed_mapping = {}
+                    for value in unique_values:
+                        if pd.notna(value) and str(value).strip():
+                            # For extraction, we create placeholder HED annotations
+                            # Users should edit these to add proper HED tags
+                            hed_mapping[str(value)] = (
+                                f"# Replace with appropriate HED tags for {value}"
+                            )
+
+                    if hed_mapping:
+                        sidecar_data[column] = {"HED": hed_mapping}
+                        extraction_result["extracted_columns"].append(column)
+                else:
+                    # Create value placeholder for continuous column
+                    sidecar_data[column] = {
+                        "HED": "# Replace with appropriate HED tags using # for value"
+                    }
+                    extraction_result["extracted_columns"].append(column)
+
+            # Include non-HED columns if requested
+            if include_non_hed_columns:
+                for column in df.columns:
+                    if column not in hed_columns and column not in sidecar_data:
+                        # Add as informational metadata
+                        sidecar_data[column] = {
+                            "Description": f"Column from original spreadsheet: {column}",
+                            "Units": "# Add units if applicable",
+                        }
+
+            extraction_result["sidecar_data"] = sidecar_data
+            extraction_result["success"] = (
+                len(extraction_result["extracted_columns"]) > 0
+            )
+
+            # Save to file if output path provided
+            if output_path and extraction_result["success"]:
+                try:
+                    import json
+
+                    with open(output_path, "w", encoding="utf-8") as f:
+                        json.dump(sidecar_data, f, indent=2, ensure_ascii=False)
+                    extraction_result["output_path"] = str(output_path)
+                except Exception as e:
+                    extraction_result["errors"].append(
+                        f"Error saving sidecar file: {str(e)}"
+                    )
+
+            # Generate summary
+            extraction_result["summary"] = self._generate_extraction_summary(
+                extraction_result
+            )
+            extraction_result["processing_time"] = time.time() - start_time
+
+            return extraction_result
+
+        except Exception as e:
+            logger.error(f"Error in extract_sidecar_from_spreadsheet: {e}")
+            return {
+                "success": False,
+                "sidecar_data": {},
+                "extracted_columns": [],
+                "processing_time": time.time() - start_time,
+                "warnings": [],
+                "errors": [f"Extraction failed: {str(e)}"],
+                "output_path": str(output_path) if output_path else None,
+                "summary": f"Extraction failed: {str(e)}",
+            }
+
+    async def merge_sidecar_to_spreadsheet(
+        self,
+        spreadsheet_file: Path,
+        sidecar_file: Path,
+        output_path: Optional[Path] = None,
+        merge_mode: str = "add_columns",  # "add_columns", "replace_existing", "update_existing"
+        schema_version: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Merge HED annotations from a JSON sidecar into a spreadsheet.
+
+        Args:
+            spreadsheet_file: Path to Excel/CSV file
+            sidecar_file: Path to JSON sidecar file with HED annotations
+            output_path: Optional output path for merged spreadsheet
+            merge_mode: How to handle merging ("add_columns", "replace_existing", "update_existing")
+            schema_version: HED schema version for validation
+
+        Returns:
+            Dict containing merge results and statistics
+        """
+        start_time = time.time()
+
+        try:
+            # Load schema if needed
+            if schema_version and schema_version != self.config.hed_schema.version:
+                await self.load_schema(schema_version)
+
+            # Ensure we're initialized
+            if not self._initialized:
+                await self.initialize()
+
+            # Initialize result
+            merge_result = {
+                "success": False,
+                "merged_columns": [],
+                "skipped_columns": [],
+                "processing_time": 0.0,
+                "warnings": [],
+                "errors": [],
+                "output_path": str(output_path) if output_path else None,
+                "rows_processed": 0,
+                "summary": "",
+            }
+
+            # Read spreadsheet
+            try:
+                if spreadsheet_file.suffix.lower() in [".xlsx", ".xls"]:
+                    import pandas as pd
+
+                    df = pd.read_excel(spreadsheet_file)
+                elif spreadsheet_file.suffix.lower() == ".csv":
+                    import pandas as pd
+
+                    df = pd.read_csv(spreadsheet_file)
+                else:
+                    raise ValueError(
+                        f"Unsupported file format: {spreadsheet_file.suffix}"
+                    )
+
+            except Exception as e:
+                merge_result["errors"].append(f"Error reading spreadsheet: {str(e)}")
+                merge_result["processing_time"] = time.time() - start_time
+                merge_result["summary"] = "Failed to read spreadsheet file"
+                return merge_result
+
+            # Read sidecar
+            try:
+                import json
+
+                with open(sidecar_file, "r", encoding="utf-8") as f:
+                    sidecar_data = json.load(f)
+            except Exception as e:
+                merge_result["errors"].append(f"Error reading sidecar file: {str(e)}")
+                merge_result["processing_time"] = time.time() - start_time
+                merge_result["summary"] = "Failed to read sidecar file"
+                return merge_result
+
+            # Process each column in the sidecar
+            for column_name, column_info in sidecar_data.items():
+                if "HED" not in column_info:
+                    merge_result["skipped_columns"].append(
+                        f"{column_name} (no HED data)"
+                    )
+                    continue
+
+                hed_data = column_info["HED"]
+
+                # Check if this column exists in the spreadsheet
+                if column_name not in df.columns:
+                    merge_result["warnings"].append(
+                        f"Column '{column_name}' from sidecar not found in spreadsheet"
+                    )
+                    continue
+
+                # Create HED annotation column name
+                hed_column_name = f"{column_name}_HED"
+
+                # Check merge mode
+                if hed_column_name in df.columns:
+                    if merge_mode == "add_columns":
+                        merge_result["skipped_columns"].append(
+                            f"{hed_column_name} (already exists)"
+                        )
+                        continue
+                    elif merge_mode == "update_existing":
+                        # Only update empty cells
+                        pass
+                    elif merge_mode == "replace_existing":
+                        # Replace all values
+                        pass
+
+                # Apply HED annotations
+                if isinstance(hed_data, dict):
+                    # Categorical mapping
+                    hed_values = []
+                    for value in df[column_name]:
+                        if pd.isna(value):
+                            hed_values.append("")
+                        else:
+                            str_value = str(value)
+                            if str_value in hed_data:
+                                hed_values.append(hed_data[str_value])
+                            else:
+                                hed_values.append("")
+                                merge_result["warnings"].append(
+                                    f"No HED mapping for value '{str_value}' in column '{column_name}'"
+                                )
+
+                    df[hed_column_name] = hed_values
+
+                elif isinstance(hed_data, str):
+                    # Value template (replace # with actual values)
+                    hed_values = []
+                    for value in df[column_name]:
+                        if pd.isna(value):
+                            hed_values.append("")
+                        else:
+                            # Replace # placeholder with actual value
+                            hed_annotation = hed_data.replace("#", str(value))
+                            hed_values.append(hed_annotation)
+
+                    df[hed_column_name] = hed_values
+
+                merge_result["merged_columns"].append(hed_column_name)
+
+            merge_result["rows_processed"] = len(df)
+            merge_result["success"] = len(merge_result["merged_columns"]) > 0
+
+            # Save merged spreadsheet if output path provided
+            if output_path and merge_result["success"]:
+                try:
+                    if output_path.suffix.lower() in [".xlsx", ".xls"]:
+                        df.to_excel(output_path, index=False)
+                    elif output_path.suffix.lower() == ".csv":
+                        df.to_csv(output_path, index=False)
+                    merge_result["output_path"] = str(output_path)
+                except Exception as e:
+                    merge_result["errors"].append(f"Error saving merged file: {str(e)}")
+
+            # Generate summary
+            merge_result["summary"] = self._generate_merge_summary(merge_result)
+            merge_result["processing_time"] = time.time() - start_time
+
+            return merge_result
+
+        except Exception as e:
+            logger.error(f"Error in merge_sidecar_to_spreadsheet: {e}")
+            return {
+                "success": False,
+                "merged_columns": [],
+                "skipped_columns": [],
+                "processing_time": time.time() - start_time,
+                "warnings": [],
+                "errors": [f"Merge failed: {str(e)}"],
+                "output_path": str(output_path) if output_path else None,
+                "rows_processed": 0,
+                "summary": f"Merge failed: {str(e)}",
+            }
+
+    def _detect_hed_columns(self, df) -> List[str]:
+        """Detect columns that likely contain HED annotations."""
+        hed_columns = []
+
+        # Look for columns with HED-like content or names
+        for column in df.columns:
+            # Check column name for HED-related keywords
+            column_lower = str(column).lower()
+            if any(
+                keyword in column_lower
+                for keyword in [
+                    "hed",
+                    "tag",
+                    "annotation",
+                    "event",
+                    "stimulus",
+                    "response",
+                ]
+            ):
+                hed_columns.append(column)
+                continue
+
+            # Check content for HED-like patterns
+            sample_values = df[column].dropna().head(10)
+            if len(sample_values) > 0:
+                # Look for typical HED patterns in the values
+                for value in sample_values:
+                    str_value = str(value)
+                    if any(
+                        pattern in str_value
+                        for pattern in [
+                            "/",
+                            "-",
+                            "(",
+                            ")",
+                            "Event",
+                            "Property",
+                            "Agent",
+                        ]
+                    ):
+                        if column not in hed_columns:
+                            hed_columns.append(column)
+                        break
+
+        return hed_columns
+
+    def _is_categorical_column(self, unique_values) -> bool:
+        """Determine if a column contains categorical data."""
+        # If there are relatively few unique values and they're mostly strings
+        # it's likely categorical
+        if len(unique_values) <= 20:
+            return True
+
+        # Check if values are mostly numeric
+        numeric_count = 0
+        for value in unique_values[:10]:  # Sample first 10
+            try:
+                float(value)
+                numeric_count += 1
+            except (ValueError, TypeError):
+                pass
+
+        # If less than half are numeric, treat as categorical
+        return numeric_count < len(unique_values[:10]) / 2
+
+    def _generate_extraction_summary(self, result: Dict[str, Any]) -> str:
+        """Generate a human-readable extraction summary."""
+        if not result["success"]:
+            return f"Extraction failed: {'; '.join(result['errors'])}"
+
+        summary = "Sidecar Extraction Summary\n"
+        summary += f"Extracted {len(result['extracted_columns'])} columns: {', '.join(result['extracted_columns'])}\n"
+
+        if result["warnings"]:
+            summary += f"Warnings: {len(result['warnings'])}\n"
+
+        if result["output_path"]:
+            summary += f"Saved to: {result['output_path']}\n"
+
+        summary += f"Processing time: {result['processing_time']:.3f}s\n"
+        summary += "\nNote: Generated HED annotations are placeholders. Please edit them with appropriate HED tags."
+
+        return summary
+
+    def _generate_merge_summary(self, result: Dict[str, Any]) -> str:
+        """Generate a human-readable merge summary."""
+        if not result["success"]:
+            return f"Merge failed: {'; '.join(result['errors'])}"
+
+        summary = "Sidecar Merge Summary\n"
+        summary += f"Merged {len(result['merged_columns'])} columns: {', '.join(result['merged_columns'])}\n"
+        summary += f"Processed {result['rows_processed']} rows\n"
+
+        if result["skipped_columns"]:
+            summary += f"Skipped {len(result['skipped_columns'])} columns: {', '.join(result['skipped_columns'])}\n"
+
+        if result["warnings"]:
+            summary += f"Warnings: {len(result['warnings'])}\n"
+
+        if result["output_path"]:
+            summary += f"Saved to: {result['output_path']}\n"
+
+        summary += f"Processing time: {result['processing_time']:.3f}s"
+
+        return summary
+
     async def convert_hed_string(
         self,
         hed_string: str,
