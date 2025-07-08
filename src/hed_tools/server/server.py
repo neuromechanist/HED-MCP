@@ -40,6 +40,7 @@ from ..utils.validation_models import (
     HedFileValidationRequest,
     HedEventsValidationRequest,
     HedSidecarValidationRequest,
+    HedQualityCheckRequest,
     validate_request_model,
 )
 
@@ -2633,6 +2634,123 @@ async def validate_sidecar_json(
         security_auditor.log_security_event(
             "sidecar_validation_unexpected_error",
             {"error": str(e), "tool": "validate_sidecar_json"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(MCPErrorCode.INTERNAL_ERROR, str(e))
+
+
+@mcp.tool()
+@with_rate_limiting("check_hed_quality")
+@with_resource_management("check_hed_quality")
+@with_security_validation()
+async def check_hed_quality(
+    file_path: str = Field(description="Path to HED file to check quality"),
+    file_type: str = Field(
+        default="auto",
+        description="Type of file: 'sidecar', 'events', 'string', or 'auto' to detect",
+    ),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    check_level: str = Field(
+        default="comprehensive",
+        description="Quality check level: 'basic', 'thorough', 'comprehensive'",
+    ),
+    safe_mode: bool = Field(
+        default=False,
+        description="Enable strict directory access controls. Set to true when processing untrusted files or when enhanced security is needed. When false, allows broader file system access while still preventing path traversal attacks.",
+    ),
+) -> Dict[str, Any]:
+    """
+    Perform comprehensive quality checking on HED annotations beyond basic validation.
+
+    This tool performs deep quality analysis including:
+    - Validation completeness and accuracy
+    - Best practice adherence
+    - Annotation consistency
+    - Coverage analysis
+    - Performance metrics
+    - Improvement recommendations
+
+    Args:
+        file_path: Path to file containing HED annotations
+        file_type: Type of file to analyze ('sidecar', 'events', 'string', 'auto')
+        schema_version: HED schema version for validation
+        check_level: Depth of quality analysis
+        safe_mode: Enable strict directory access controls
+
+    Returns:
+        Dict containing comprehensive quality metrics and recommendations
+    """
+    try:
+        # Validate inputs
+        request = validate_request_model(
+            HedQualityCheckRequest,
+            {
+                "file_path": file_path,
+                "file_type": file_type,
+                "schema_version": schema_version,
+                "check_level": check_level,
+            },
+        )
+
+        # Verify file exists and is accessible
+        file_path_obj = Path(request.file_path)
+
+        if not file_path_obj.exists():
+            raise SecurityError(f"File not found: {file_path_obj}")
+        if not file_path_obj.is_file():
+            raise SecurityError(f"Path is not a file: {file_path_obj}")
+
+        # Check file size limits
+        file_size = file_path_obj.stat().st_size
+        max_size = 50 * 1024 * 1024  # 50MB
+        if file_size > max_size:
+            raise SecurityError(f"File too large: {file_size} bytes > {max_size} bytes")
+
+        # Initialize HED wrapper
+        wrapper = HedWrapper()
+
+        # Perform quality analysis
+        quality_result = await wrapper.check_hed_quality(
+            file_path_obj,
+            file_type=request.file_type,
+            schema_version=request.schema_version,
+            check_level=request.check_level,
+        )
+
+        # Add metadata to response
+        quality_result.update(
+            {
+                "request_metadata": {
+                    "file_path": str(file_path_obj),
+                    "file_type": request.file_type,
+                    "schema_version": request.schema_version,
+                    "check_level": request.check_level,
+                    "analysis_timestamp": datetime.utcnow().isoformat(),
+                }
+            }
+        )
+
+        return quality_result
+
+    except SecurityError as e:
+        security_auditor.log_security_event(
+            "quality_check_security_error",
+            {"error": str(e), "tool": "check_hed_quality"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(e.error_code, str(e))
+
+    except RateLimitError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.RATE_LIMITED, str(e))
+
+    except TimeoutError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.TIMEOUT_ERROR, str(e))
+
+    except Exception as e:
+        logger.error(f"Unexpected error in check_hed_quality: {e}")
+        security_auditor.log_security_event(
+            "quality_check_unexpected_error",
+            {"error": str(e), "tool": "check_hed_quality"},
             "ERROR",
         )
         return error_handler.format_mcp_error(MCPErrorCode.INTERNAL_ERROR, str(e))

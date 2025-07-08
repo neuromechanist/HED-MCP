@@ -219,6 +219,40 @@ class HedSidecarValidationRequest(BaseModel):
         extra = "forbid"
 
 
+class HedQualityCheckRequest(BaseModel):
+    """Validation model for HED quality checking requests."""
+
+    file_path: str = Field(
+        ..., max_length=500, description="Path to HED file to check quality"
+    )
+    file_type: str = Field(
+        default="auto",
+        pattern="^(auto|sidecar|events|string)$",
+        description="Type of file: 'sidecar', 'events', 'string', or 'auto' to detect",
+    )
+    schema_version: str = Field(
+        default="8.3.0", description="HED schema version to use for validation"
+    )
+    check_level: str = Field(
+        default="comprehensive",
+        pattern="^(basic|thorough|comprehensive)$",
+        description="Quality check level: 'basic', 'thorough', 'comprehensive'",
+    )
+
+    @validator("file_path")
+    def validate_file_path(cls, v):
+        """Validate and sanitize file path."""
+        return SecurePathValidator.validate_file_path(v, "file_path")
+
+    @validator("schema_version")
+    def validate_schema_version(cls, v):
+        """Validate schema version format."""
+        return HedVersionValidator.validate_version(v)
+
+    class Config:
+        extra = "forbid"
+
+
 class HedSidecarGenerationRequest(BaseModel):
     """Validation model for HED sidecar generation requests."""
 

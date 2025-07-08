@@ -987,6 +987,339 @@ class HEDWrapper:
                 "schema_version": schema_version or "unknown",
             }
 
+    async def check_hed_quality(
+        self,
+        file_path: Path,
+        file_type: str = "auto",
+        schema_version: Optional[str] = None,
+        check_level: str = "comprehensive",
+    ) -> Dict[str, Any]:
+        """
+        Perform comprehensive quality checking on HED annotations beyond basic validation.
+
+        Args:
+            file_path: Path to HED file to check quality
+            file_type: Type of file ('sidecar', 'events', 'string', 'auto')
+            schema_version: HED schema version for validation
+            check_level: Depth of quality analysis ('basic', 'thorough', 'comprehensive')
+
+        Returns:
+            Dict containing comprehensive quality metrics and recommendations
+        """
+        start_time = time.time()
+
+        try:
+            # Load schema if needed
+            if schema_version and schema_version != self.config.hed_schema.version:
+                await self.load_schema(schema_version)
+
+            # Ensure we're initialized
+            if not self._initialized:
+                await self.initialize()
+
+            # Auto-detect file type if needed
+            if file_type == "auto":
+                file_type = self._detect_file_type(file_path)
+
+            # Initialize results
+            quality_result = {
+                "file_path": str(file_path),
+                "file_type": file_type,
+                "schema_version": schema_version or self.config.hed_schema.version,
+                "check_level": check_level,
+                "processing_time": 0.0,
+                "overall_quality_score": 0.0,
+                "quality_metrics": {},
+                "recommendations": [],
+                "validation_results": {},
+                "analysis_summary": "",
+                "issues_found": [],
+                "best_practices": [],
+            }
+
+            # Basic validation first
+            validation_result = await self._perform_basic_validation(
+                file_path, file_type, schema_version
+            )
+            quality_result["validation_results"] = validation_result
+
+            # Quality analysis based on check level
+            if check_level in ["thorough", "comprehensive"]:
+                quality_result["quality_metrics"] = await self._analyze_quality_metrics(
+                    file_path, file_type
+                )
+
+            if check_level == "comprehensive":
+                quality_result[
+                    "recommendations"
+                ] = await self._generate_quality_recommendations(
+                    file_path, file_type, validation_result
+                )
+                quality_result["best_practices"] = await self._check_best_practices(
+                    file_path, file_type
+                )
+
+            # Calculate overall quality score
+            quality_result["overall_quality_score"] = self._calculate_quality_score(
+                quality_result
+            )
+
+            # Generate analysis summary
+            quality_result["analysis_summary"] = self._generate_analysis_summary(
+                quality_result
+            )
+
+            quality_result["processing_time"] = time.time() - start_time
+
+            return quality_result
+
+        except Exception as e:
+            logger.error(f"Error in check_hed_quality: {e}")
+            return {
+                "error": str(e),
+                "file_path": str(file_path),
+                "file_type": file_type,
+                "schema_version": schema_version or "unknown",
+                "check_level": check_level,
+                "processing_time": time.time() - start_time,
+                "overall_quality_score": 0.0,
+                "quality_metrics": {},
+                "recommendations": ["Error occurred during quality analysis"],
+                "validation_results": {},
+                "analysis_summary": f"Quality check failed: {str(e)}",
+                "issues_found": [f"Analysis error: {str(e)}"],
+                "best_practices": [],
+            }
+
+    def _detect_file_type(self, file_path: Path) -> str:
+        """Detect file type based on extension and content."""
+        suffix = file_path.suffix.lower()
+
+        if suffix == ".json":
+            return "sidecar"
+        elif suffix in [".tsv", ".csv"]:
+            return "events"
+        elif suffix == ".txt":
+            return "string"
+        else:
+            return "unknown"
+
+    async def _perform_basic_validation(
+        self, file_path: Path, file_type: str, schema_version: Optional[str]
+    ) -> Dict[str, Any]:
+        """Perform basic validation on the file."""
+        try:
+            if file_type == "sidecar":
+                return await self.validate_sidecar_json(file_path, schema_version)
+            elif file_type == "events":
+                return await self.validate_events(file_path)
+            elif file_type == "string":
+                # Read the file as a string and validate it
+                with open(file_path, "r") as f:
+                    hed_string = f.read().strip()
+                return await self.validate_hed_string(hed_string, schema_version)
+            else:
+                return {"error": f"Unsupported file type: {file_type}", "valid": False}
+        except Exception as e:
+            return {"error": str(e), "valid": False}
+
+    async def _analyze_quality_metrics(
+        self, file_path: Path, file_type: str
+    ) -> Dict[str, Any]:
+        """Analyze quality metrics for the file."""
+        metrics = {
+            "file_size": file_path.stat().st_size,
+            "readability_score": 0.0,
+            "completeness_score": 0.0,
+            "consistency_score": 0.0,
+            "complexity_score": 0.0,
+        }
+
+        try:
+            if file_type == "sidecar":
+                with open(file_path, "r") as f:
+                    data = json.load(f)
+                    metrics["hed_coverage"] = len(
+                        [k for k in data.keys() if "HED" in str(data[k])]
+                    )
+                    metrics["total_fields"] = len(data)
+                    metrics["completeness_score"] = min(
+                        100.0,
+                        (metrics["hed_coverage"] / max(1, metrics["total_fields"]))
+                        * 100,
+                    )
+
+            elif file_type == "events":
+                df = pd.read_csv(
+                    file_path, sep="\t" if file_path.suffix == ".tsv" else ","
+                )
+                metrics["total_rows"] = len(df)
+                metrics["total_columns"] = len(df.columns)
+                metrics["has_hed_column"] = "HED" in df.columns
+
+                if metrics["has_hed_column"]:
+                    hed_coverage = df["HED"].notna().sum() / len(df)
+                    metrics["hed_coverage_percentage"] = hed_coverage * 100
+                    metrics["completeness_score"] = hed_coverage * 100
+
+        except Exception as e:
+            logger.error(f"Error analyzing quality metrics: {e}")
+            metrics["analysis_error"] = str(e)
+
+        return metrics
+
+    async def _generate_quality_recommendations(
+        self, file_path: Path, file_type: str, validation_result: Dict[str, Any]
+    ) -> List[str]:
+        """Generate quality improvement recommendations."""
+        recommendations = []
+
+        # Basic validation recommendations
+        if not validation_result.get("valid", True):
+            recommendations.append(
+                "Fix validation errors before proceeding with quality improvements"
+            )
+
+        if validation_result.get("warnings", []):
+            recommendations.append(
+                "Consider addressing validation warnings for better compliance"
+            )
+
+        # File-specific recommendations
+        if file_type == "sidecar":
+            recommendations.extend(
+                [
+                    "Consider using long-form HED tags for better readability",
+                    "Add HED definitions for custom experimental tags",
+                    "Ensure all categorical values have appropriate HED annotations",
+                ]
+            )
+        elif file_type == "events":
+            recommendations.extend(
+                [
+                    "Consider using a sidecar file for better organization",
+                    "Ensure temporal events have appropriate duration tags",
+                    "Add participant response annotations where applicable",
+                ]
+            )
+
+        # General recommendations
+        recommendations.extend(
+            [
+                "Use the latest HED schema version when possible",
+                "Follow BIDS conventions for file organization",
+                "Document experimental procedures with HED tags",
+            ]
+        )
+
+        return recommendations
+
+    async def _check_best_practices(self, file_path: Path, file_type: str) -> List[str]:
+        """Check adherence to HED best practices."""
+        best_practices = []
+
+        try:
+            if file_type == "sidecar":
+                with open(file_path, "r") as f:
+                    data = json.load(f)
+
+                # Check for proper HED structure
+                if any("HED" in str(v) for v in data.values()):
+                    best_practices.append("✓ Contains HED annotations")
+                else:
+                    best_practices.append("✗ Missing HED annotations")
+
+                # Check for descriptions
+                if any("Description" in str(v) for v in data.values()):
+                    best_practices.append("✓ Contains field descriptions")
+                else:
+                    best_practices.append("✗ Missing field descriptions")
+
+            elif file_type == "events":
+                df = pd.read_csv(
+                    file_path, sep="\t" if file_path.suffix == ".tsv" else ","
+                )
+
+                # Check for required columns
+                if "onset" in df.columns:
+                    best_practices.append("✓ Contains onset column")
+                else:
+                    best_practices.append("✗ Missing onset column")
+
+                if "duration" in df.columns:
+                    best_practices.append("✓ Contains duration column")
+                else:
+                    best_practices.append("✗ Missing duration column")
+
+        except Exception as e:
+            best_practices.append(f"✗ Error checking best practices: {str(e)}")
+
+        return best_practices
+
+    def _calculate_quality_score(self, quality_result: Dict[str, Any]) -> float:
+        """Calculate overall quality score from various metrics."""
+        score = 0.0
+
+        # Validation score (40% of total)
+        if quality_result["validation_results"].get("valid", False):
+            score += 40.0
+
+        # Completeness score (30% of total)
+        metrics = quality_result["quality_metrics"]
+        if "completeness_score" in metrics:
+            score += (metrics["completeness_score"] / 100) * 30.0
+
+        # Best practices score (20% of total)
+        best_practices = quality_result["best_practices"]
+        if best_practices:
+            positive_practices = len([p for p in best_practices if p.startswith("✓")])
+            total_practices = len(best_practices)
+            if total_practices > 0:
+                score += (positive_practices / total_practices) * 20.0
+
+        # No critical errors bonus (10% of total)
+        if not quality_result["validation_results"].get("errors", []):
+            score += 10.0
+
+        return min(100.0, score)
+
+    def _generate_analysis_summary(self, quality_result: Dict[str, Any]) -> str:
+        """Generate a human-readable analysis summary."""
+        score = quality_result["overall_quality_score"]
+        file_type = quality_result["file_type"]
+
+        if score >= 90:
+            quality_rating = "Excellent"
+        elif score >= 75:
+            quality_rating = "Good"
+        elif score >= 60:
+            quality_rating = "Fair"
+        else:
+            quality_rating = "Needs Improvement"
+
+        summary = f"Quality Analysis Summary for {file_type} file:\n"
+        summary += f"Overall Quality Score: {score:.1f}/100 ({quality_rating})\n\n"
+
+        # Validation status
+        if quality_result["validation_results"].get("valid", False):
+            summary += "✓ File passes basic HED validation\n"
+        else:
+            summary += "✗ File has validation errors that need attention\n"
+
+        # Key metrics
+        metrics = quality_result["quality_metrics"]
+        if "completeness_score" in metrics:
+            summary += f"• Completeness: {metrics['completeness_score']:.1f}%\n"
+        if "hed_coverage" in metrics:
+            summary += f"• HED Coverage: {metrics['hed_coverage']} fields\n"
+
+        # Recommendations count
+        rec_count = len(quality_result["recommendations"])
+        if rec_count > 0:
+            summary += f"• {rec_count} recommendations for improvement\n"
+
+        return summary
+
     async def convert_hed_string(
         self,
         hed_string: str,
