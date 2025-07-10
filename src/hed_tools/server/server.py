@@ -2068,79 +2068,88 @@ async def get_hed_practical_examples() -> str:
     await _initialize_hed_components()
 
     examples = """
-Practical HED Annotation Examples
-================================
+Practical HED Annotation Examples (Short Form)
+==============================================
+
+## IMPORTANT: Use Short-Form Tags
+
+HED 8.3+ supports and RECOMMENDS using short-form tags:
+• Use: "Experimental-stimulus" instead of "Task-property/Task-event-role/Experimental-stimulus"
+• Use: "Red" instead of "Property/Sensory-property/Sensory-attribute/Visual-attribute/Color/CSS-color/Red-color/Red"
+• HED tools automatically expand short tags to full hierarchical paths when needed
+• Short form makes annotations more readable and manageable
+• All examples below use the recommended short-form format
 
 ## 1. VISUAL STIMULUS EXPERIMENTS
 
 ### Basic Visual Stimulus
-"Event/Sensory-event, Task-property/Task-event-role/Experimental-stimulus, (Property/Sensory-property/Sensory-attribute/Visual-attribute/Color/CSS-color/Red-color/Red, Property/Data-property/Data-value/Spatial-value/2D-shape/Rectangle)"
+"Sensory-event, Experimental-stimulus, (Red, Rectangle)"
 
 ### Face Perception Task
-"Event/Sensory-event, Task-property/Task-event-role/Experimental-stimulus, (Item/Object/Man-made-object/Media-object/Image/Photograph, Property/Informational-property/Label/Face-image)"
+"Sensory-event, Experimental-stimulus, (Photograph, Face-image)"
 
 ### Visual Attention Cue
-"Event/Sensory-event, Task-property/Task-event-role/Experimental-stimulus, (Property/Sensory-property/Sensory-attribute/Visual-attribute/Location/Screen-location/Center, Property/Data-property/Data-value/Temporal-value/Duration/200 ms)"
+"Sensory-event, Experimental-stimulus, (Center, Duration/200 ms)"
 
 ## 2. AUDITORY EXPERIMENTS
 
 ### Pure Tone Stimulus
-"Event/Sensory-event, Task-property/Task-event-role/Experimental-stimulus, (Property/Sensory-property/Sensory-attribute/Auditory-attribute/Sound-volume/60 dB, Property/Sensory-property/Sensory-attribute/Auditory-attribute/Frequency/1000 Hz)"
+"Sensory-event, Experimental-stimulus, (Sound-volume/60 dB, Frequency/1000 Hz)"
 
 ### Speech Stimulus
-"Event/Sensory-event, Task-property/Task-event-role/Experimental-stimulus, (Item/Sound/Named-animal-sound/Vocalization/Human-vocalization/Speech, Property/Informational-property/Label/Word-stimulus)"
+"Sensory-event, Experimental-stimulus, (Speech, Word-stimulus)"
 
 ## 3. MOTOR RESPONSES
 
 ### Button Press Response
-"Event/Agent-action, Agent/Human-agent, Action/Move/Move-body-part/Move-upper-extremity/Press, (Agent-property/Agent-task-role/Experiment-participant, Property/Data-property/Data-value/Temporal-value/Response-time/350 ms)"
+"Agent-action, Human-agent, Press, (Experiment-participant, Response-time/350 ms)"
 
 ### Correct Response
-"Event/Agent-action, Agent/Human-agent, (Agent-property/Agent-task-role/Experiment-participant, Property/Data-property/Data-value/Behavioral-evidence/Accuracy/Correct, Property/Informational-property/Feedback/Positive)"
+"Agent-action, Human-agent, (Experiment-participant, Correct, Positive)"
 
 ### Error Response
-"Event/Agent-action, Agent/Human-agent, (Agent-property/Agent-task-role/Experiment-participant, Property/Data-property/Data-value/Behavioral-evidence/Accuracy/Incorrect, Property/Informational-property/Feedback/Negative)"
+"Agent-action, Human-agent, (Experiment-participant, Incorrect, Negative)"
 
 ## 4. TASK STRUCTURE
 
 ### Trial Onset
-"Event/Experiment-structure, (Property/Temporal-property/Onset, Property/Informational-property/Label/Trial-start)"
+"Experiment-structure, (Onset, Trial-start)"
 
 ### Block Transition
-"Event/Experiment-structure, (Property/Temporal-property/Transition, Property/Informational-property/Label/Block-change)"
+"Experiment-structure, (Transition, Block-change)"
 
 ### Rest Period
-"Event/Experiment-structure, (Property/Temporal-property/Offset, Property/Informational-property/Condition/Rest)"
+"Experiment-structure, (Offset, Rest)"
 
 ## 5. COGNITIVE PROCESSES
 
 ### Working Memory Task
-"Event/Agent-action, Agent/Human-agent, (Agent-property/Agent-task-role/Experiment-participant, Task-property/Task-action-type/Cognitive, Property/Informational-property/Condition/N-back-2)"
+"Agent-action, Human-agent, (Experiment-participant, Cognitive, N-back-2)"
 
 ### Decision Making
-"Event/Agent-action, Agent/Human-agent, (Agent-property/Agent-task-role/Experiment-participant, Task-property/Task-action-type/Cognitive, Property/Informational-property/Choice/Binary-choice)"
+"Agent-action, Human-agent, (Experiment-participant, Cognitive, Binary-choice)"
 
 ### Attention Focus
-"Event/Agent-action, Agent/Human-agent, (Agent-property/Agent-task-role/Experiment-participant, Task-property/Task-action-type/Cognitive, Property/Informational-property/Target/Visual-target)"
+"Agent-action, Human-agent, (Experiment-participant, Cognitive, Visual-target)"
 
 ## 6. EXPERIMENTAL CONDITIONS
 
 ### Congruent Condition
-"Event/Experiment-structure, Task-property/Task-stimulus-role/Experimental-condition, (Property/Informational-property/Condition/Congruent, Property/Informational-property/Label/Flanker-congruent)"
+"Experiment-structure, Experimental-condition, (Congruent, Flanker-congruent)"
 
 ### Incongruent Condition
-"Event/Experiment-structure, Task-property/Task-stimulus-role/Experimental-condition, (Property/Informational-property/Condition/Incongruent, Property/Informational-property/Label/Flanker-incongruent)"
+"Experiment-structure, Experimental-condition, (Incongruent, Flanker-incongruent)"
 
 ### High Load Condition
-"Event/Experiment-structure, Task-property/Task-stimulus-role/Experimental-condition, (Property/Informational-property/Condition/High-demand, Property/Informational-property/Label/Dual-task)"
+"Experiment-structure, Experimental-condition, (High-demand, Dual-task)"
 
 ## 7. PHYSIOLOGICAL EVENTS
 
 ### Eye Blink Artifact
-"Event/Data-feature, (Data-property/Data-source-type/EEG, Property/Data-property/Data-marker/Artifact/Physiological-artifact/Eye-movement-artifact, Property/Data-property/Data-value/Temporal-value/Duration/150 ms)"
+"Data-feature, (EEG, Eye-movement-artifact, Duration/150 ms)"
 
 ### Muscle Artifact
-"Event/Data-feature, (Data-property/Data-source-type/EEG, Property/Data-property/Data-marker/Artifact/Physiological-artifact/Muscle-artifact, Property/Informational-property/Location/Facial-muscle)"
+"Data-feature, (EEG, Muscle-artifact, Facial-muscle)"
 
 ## 8. SIDECAR JSON EXAMPLES
 
@@ -2149,9 +2158,9 @@ Practical HED Annotation Examples
 {
   "stimulus_type": {
     "HED": {
-      "face": "Event/Sensory-event, Task-property/Task-event-role/Experimental-stimulus, Item/Object/Man-made-object/Media-object/Image/Photograph",
-      "house": "Event/Sensory-event, Task-property/Task-event-role/Experimental-stimulus, Item/Object/Man-made-object/Building",
-      "scrambled": "Event/Sensory-event, Task-property/Task-event-role/Experimental-stimulus, (Item/Object/Man-made-object/Media-object/Image, Property/Sensory-property/Sensory-attribute/Visual-attribute/Pattern/Scrambled)"
+      "face": "Sensory-event, Experimental-stimulus, Photograph",
+      "house": "Sensory-event, Experimental-stimulus, Building",
+      "scrambled": "Sensory-event, Experimental-stimulus, (Image, Scrambled)"
     }
   }
 }
@@ -2161,7 +2170,7 @@ Practical HED Annotation Examples
 ```json
 {
   "reaction_time": {
-    "HED": "Event/Agent-action, Agent/Human-agent, (Agent-property/Agent-task-role/Experiment-participant, Property/Data-property/Data-value/Temporal-value/Response-time/# ms)"
+    "HED": "Agent-action, Human-agent, (Experiment-participant, Response-time/# ms)"
   }
 }
 ```
@@ -2176,8 +2185,8 @@ Practical HED Annotation Examples
     }
   },
   "HED": {
-    "Def/Target-stimulus": "(Event/Sensory-event, Task-property/Task-event-role/Experimental-stimulus, (Task-property/Task-stimulus-role/Target, Property/Informational-property/Relevance/Relevant))",
-    "Def/Distractor-stimulus": "(Event/Sensory-event, Task-property/Task-event-role/Experimental-stimulus, (Task-property/Task-stimulus-role/Distractor, Property/Informational-property/Relevance/Irrelevant))"
+    "Def/Target-stimulus": "(Sensory-event, Experimental-stimulus, (Target, Relevant))",
+    "Def/Distractor-stimulus": "(Sensory-event, Experimental-stimulus, (Distractor, Irrelevant))"
   }
 }
 ```
@@ -2190,7 +2199,7 @@ Practical HED Annotation Examples
 - Add temporal context (before/after other events)
 
 ### Multi-modal Experiments
-- Combine sensory modalities: "Event/Sensory-event, Sensory-presentation/Auditory, Sensory-presentation/Visual"
+- Combine sensory modalities: "Sensory-event, Auditory, Visual"
 - Use Property tags to specify cross-modal relationships
 - Maintain temporal synchronization information
 
@@ -2201,11 +2210,12 @@ Practical HED Annotation Examples
 
 ## 10. BEST PRACTICES
 
-### Tag Selection
+### Tag Selection (SHORT FORM PREFERRED)
+• Use short tags: "Red" not "Property/.../Visual-attribute/Color/.../Red"
+• HED tools expand automatically: "Red" becomes full hierarchy when needed
 • Use specific rather than general tags when possible
 • Include both sensory and cognitive aspects of stimuli
 • Add context information for analysis filtering
-• Group related tags with parentheses for clarity
 
 ### Organization
 • Group related tags with parentheses for clarity
@@ -2219,11 +2229,22 @@ Practical HED Annotation Examples
 • Test annotations with actual analysis pipelines
 • Use short-form tags in annotations (tools handle conversion)
 
+### Short vs Long Form Usage
+• ANNOTATIONS: Always use short form (recommended)
+• TOOLS: Can work with both short and long form
+• CONVERSION: Tools automatically expand/contract as needed
+• READABILITY: Short form is much more human-readable
+
 ---
 
-These examples follow HED 8.3.0 standards and current best practices
-used in the neuroscience research community and BIDS datasets.
-All examples use valid tags from the official HED 8.3.0 schema.
+These examples follow HED 8.3.0 standards using RECOMMENDED SHORT-FORM tags.
+All examples use valid short tags from the official HED 8.3.0 schema that
+HED tools will automatically expand to full hierarchical paths when needed.
+
+For validation and processing, HED tools handle the tag expansion:
+- Input: "Red"
+- Expanded: "Property/Sensory-property/Sensory-attribute/Visual-attribute/Color/CSS-color/Red-color/Red"
+- But you only need to write: "Red"
 """
 
     return examples
