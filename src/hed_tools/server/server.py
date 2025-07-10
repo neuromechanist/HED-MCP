@@ -1913,7 +1913,7 @@ HED Validation Rules and Guidelines (Current Standards)
 • Text values in quotes for special characters: "Label/stimulus with spaces"
 
 ### Placeholder Support
-• Curly braces for value placeholders: "Duration/{duration_value}"
+• Curly braces for value placeholders: "Duration/{Duration}" This places the value of the Duration column in the Duration after the slash for each row.
 • Hash symbol (#) for custom extensions: "Custom-tag/#my-extension"
 
 ## 2. SCHEMA COMPLIANCE RULES
@@ -2000,11 +2000,13 @@ HED Validation Rules and Guidelines (Current Standards)
 • Add temporal information: "Duration/2 s", "Onset"
 • Use standard event categories: Event/Category, Participant-response
 • Include experimental context: Task-property, Experimental-stimulus
+• Use short tags. Each tag is unique in the schema, therefore, the full tag hierrchy can be inferred from the tag name.
+For example, Visual-presentation means Property/Sensory-property/Sensory-presentation/Visual-presentation
 
 ### Common Patterns
 • Stimulus presentation: "(Sensory-event/Visual, Duration/2 s, Event/Category)"
 • Response events: "(Participant-response, Event/Category, Duration/1 s)"
-• Experimental conditions: "(Task-property/Task-event-role/Experimental-stimulus)"
+• Experimental conditions: "(Experimental-stimulus)" This is equivalent to "(Task-property/Task-event-role/Experimental-stimulus)".
 
 ### BIDS Best Practices
 • Use sidecar files for value mappings
