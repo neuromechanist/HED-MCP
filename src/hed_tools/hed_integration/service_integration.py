@@ -100,7 +100,7 @@ class HEDIntegrationBase(ABC):
 
     @abstractmethod
     async def validate_hed_string(
-        self, hed_string: str, schema_version: str = "8.3.0"
+        self, hed_string: str, schema_version: str = "8.4.0"
     ) -> IntegrationResult:
         """Validate a HED string."""
         pass
@@ -116,7 +116,7 @@ class HEDIntegrationBase(ABC):
         pass
 
     @abstractmethod
-    async def load_schema(self, version: str = "8.3.0") -> IntegrationResult:
+    async def load_schema(self, version: str = "8.4.0") -> IntegrationResult:
         """Load HED schema."""
         pass
 
@@ -159,14 +159,14 @@ class DirectAPIIntegration(HEDIntegrationBase):
 
         try:
             # Test basic functionality
-            await self.load_schema("8.3.0")
+            await self.load_schema("8.4.0")
             return True
         except Exception as e:
             self.logger.error(f"Direct API availability check failed: {e}")
             return False
 
     async def validate_hed_string(
-        self, hed_string: str, schema_version: str = "8.3.0"
+        self, hed_string: str, schema_version: str = "8.4.0"
     ) -> IntegrationResult:
         """Validate HED string using direct API."""
 
@@ -270,7 +270,7 @@ class DirectAPIIntegration(HEDIntegrationBase):
 
         return await self._measure_performance(_generate)
 
-    async def load_schema(self, version: str = "8.3.0") -> IntegrationResult:
+    async def load_schema(self, version: str = "8.4.0") -> IntegrationResult:
         """Load HED schema directly."""
 
         async def _load():
@@ -357,7 +357,7 @@ class WebServiceIntegration(HEDIntegrationBase):
             return False
 
     async def validate_hed_string(
-        self, hed_string: str, schema_version: str = "8.3.0"
+        self, hed_string: str, schema_version: str = "8.4.0"
     ) -> IntegrationResult:
         """Validate HED string via web service."""
 
@@ -452,7 +452,7 @@ class WebServiceIntegration(HEDIntegrationBase):
 
         return await self._measure_performance(_generate)
 
-    async def load_schema(self, version: str = "8.3.0") -> IntegrationResult:
+    async def load_schema(self, version: str = "8.4.0") -> IntegrationResult:
         """Load schema information via web service."""
 
         async def _load():
@@ -576,7 +576,7 @@ class HEDIntegrationManager:
         return best_method
 
     async def validate_hed_string(
-        self, hed_string: str, schema_version: str = "8.3.0"
+        self, hed_string: str, schema_version: str = "8.4.0"
     ) -> IntegrationResult:
         """Validate HED string using best available method."""
         method = await self._select_integration_method()
@@ -626,7 +626,7 @@ class HEDIntegrationManager:
 
         return result
 
-    async def load_schema(self, version: str = "8.3.0") -> IntegrationResult:
+    async def load_schema(self, version: str = "8.4.0") -> IntegrationResult:
         """Load schema using best available method."""
         method = await self._select_integration_method()
 

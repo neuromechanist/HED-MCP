@@ -571,21 +571,21 @@ class SchemaHandler:
         # For now, return known versions
         known_schemas = [
             {
-                "version": "8.3.0",
+                "version": "8.4.0",
                 "description": "Latest stable HED schema",
                 "type": "standard",
             },
             {
-                "version": "8.2.0",
+                "version": "8.3.0",
                 "description": "Previous stable HED schema",
                 "type": "standard",
             },
             {
-                "version": "8.1.0",
+                "version": "8.2.0",
                 "description": "Older HED schema version",
                 "type": "standard",
             },
-            {"version": "8.0.0", "description": "HED schema 8.0.0", "type": "standard"},
+            {"version": "8.1.0", "description": "HED schema 8.1.0", "type": "standard"},
             {
                 "version": "score_1.1.0",
                 "description": "SCORE library schema",
@@ -650,7 +650,7 @@ class SchemaHandler:
 
 # Utility functions for common schema operations
 def load_hed_schema(
-    version: str = "8.3.0",
+    version: str = "8.4.0",
 ) -> Tuple[Optional[HedSchema], Optional[str]]:
     """Utility function to quickly load a HED schema.
 
@@ -729,7 +729,7 @@ def get_schema_version_info(schema: HedSchema) -> Dict[str, Any]:
 class SchemaManagerFacade:
     """Facade class that simplifies HED schema operations."""
 
-    def __init__(self, schema_version: str = "8.3.0"):
+    def __init__(self, schema_version: str = "8.4.0"):
         """Initialize with default schema version.
 
         Args:

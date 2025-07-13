@@ -2387,7 +2387,7 @@ class HEDWrapper:
 
 
 def create_hed_wrapper(
-    schema_version: str = "8.3.0", config: Optional[HEDWrapperConfig] = None
+    schema_version: str = "8.4.0", config: Optional[HEDWrapperConfig] = None
 ) -> HEDWrapper:
     """Create a HED wrapper instance with specified configuration.
 
@@ -2412,7 +2412,7 @@ def create_hed_wrapper(
 class HEDIntegration:
     """Simplified interface for common HED operations."""
 
-    def __init__(self, schema_version: str = "8.3.0"):
+    def __init__(self, schema_version: str = "8.4.0"):
         """Initialize HED integration with specified schema version."""
         self.wrapper = create_hed_wrapper(schema_version)
         self._initialized = False

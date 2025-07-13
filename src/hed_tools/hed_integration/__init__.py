@@ -164,7 +164,7 @@ __all__ = [
 
 
 # Module-level convenience functions
-async def quick_validate_string(hed_string: str, schema_version: str = "8.3.0") -> bool:
+async def quick_validate_string(hed_string: str, schema_version: str = "8.4.0") -> bool:
     """Quick validation of a HED string.
 
     Args:
@@ -180,7 +180,7 @@ async def quick_validate_string(hed_string: str, schema_version: str = "8.3.0") 
 
 
 async def quick_generate_sidecar(
-    events_file: str, output_file: str = None, schema_version: str = "8.3.0"
+    events_file: str, output_file: str = None, schema_version: str = "8.4.0"
 ) -> str:
     """Quick sidecar generation from events file.
 

@@ -13,7 +13,7 @@ import pandas as pd
 class SchemaConfig(BaseModel):
     """Configuration for HED schema handling."""
 
-    version: str = Field(default="8.3.0", description="HED schema version to use")
+    version: str = Field(default="8.4.0", description="HED schema version to use")
     custom_path: Optional[Path] = Field(
         default=None, description="Path to custom schema file"
     )
@@ -25,7 +25,7 @@ class SchemaConfig(BaseModel):
         default=True, description="Automatically update schema cache"
     )
     fallback_versions: List[str] = Field(
-        default_factory=lambda: ["8.3.0", "8.2.0", "8.1.0"],
+        default_factory=lambda: ["8.4.0", "8.3.0", "8.2.0", "8.1.0"],
         description="Fallback versions if primary fails",
     )
 
@@ -330,7 +330,7 @@ class HedQualityCheckRequest(BaseModel):
         default="auto",
         description="Type of file: 'sidecar', 'events', 'string', or 'auto' to detect",
     )
-    schema_version: str = Field(default="8.3.0", description="HED schema version")
+    schema_version: str = Field(default="8.4.0", description="HED schema version")
     check_level: str = Field(
         default="comprehensive",
         description="Quality check level: 'basic', 'thorough', 'comprehensive'",
