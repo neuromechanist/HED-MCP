@@ -38,6 +38,10 @@ from ..utils.security import (
 from ..utils.validation_models import (
     HedStringValidationRequest,
     HedFileValidationRequest,
+    HedEventsValidationRequest,
+    HedSidecarValidationRequest,
+    HedQualityCheckRequest,
+    HedSearchRequest,
     validate_request_model,
 )
 
@@ -467,6 +471,449 @@ async def list_hed_schemas(ctx: Optional[Context] = None) -> str:
         error_msg = f"Failed to list schemas: {str(e)}"
         logger.error(error_msg)
         return error_msg
+
+
+# HED Conversion Tools
+
+
+@mcp.tool()
+@with_rate_limiting("convert_hed_string_to_short")
+@with_resource_management("convert_hed_string_to_short")
+async def convert_hed_string_to_short(
+    hed_string: str = Field(description="HED string to convert to short form"),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    check_for_warnings: bool = Field(
+        default=True, description="Include warnings in validation before conversion"
+    ),
+) -> Dict[str, Any]:
+    """
+    Convert a HED string from long form to short form.
+
+    This tool converts HED tags from their full hierarchical path (long form) to
+    their abbreviated form (short form). For example:
+    'Event/Category/Experimental-stimulus' becomes 'Experimental-stimulus'
+
+    Args:
+        hed_string: The HED string to convert to short form
+        schema_version: HED schema version in X.Y.Z format (default: "8.3.0")
+        check_for_warnings: Whether to include validation warnings (default: True)
+
+    Returns:
+        Dict containing conversion results with success status, converted string, and any errors
+    """
+    await _initialize_hed_components()
+
+    try:
+        # Validate and sanitize inputs using Pydantic model
+        request = validate_request_model(
+            HedStringValidationRequest,
+            {
+                "hed_string": hed_string,
+                "schema_version": schema_version,
+                "check_for_warnings": check_for_warnings,
+            },
+        )
+
+        # Log the conversion request for audit
+        security_auditor.log_security_event(
+            "hed_string_conversion_request",
+            {
+                "conversion_type": "to_short",
+                "schema_version": request.schema_version,
+                "string_length": len(request.hed_string),
+                "string_hash": hash_sensitive_data(request.hed_string)[:8],
+            },
+            "INFO",
+        )
+
+        # Initialize HED wrapper
+        wrapper = HedWrapper()
+
+        # Perform conversion
+        conversion_result = await wrapper.convert_hed_string(
+            request.hed_string,
+            conversion_type="to_short",
+            schema_version=request.schema_version,
+            check_for_warnings=request.check_for_warnings,
+        )
+
+        # Add metadata to response
+        conversion_result.update(
+            {
+                "request_metadata": {
+                    "conversion_type": "to_short",
+                    "schema_version": request.schema_version,
+                    "string_length": len(request.hed_string),
+                    "conversion_timestamp": datetime.utcnow().isoformat(),
+                    "check_warnings": request.check_for_warnings,
+                }
+            }
+        )
+
+        return conversion_result
+
+    except SecurityError as e:
+        security_auditor.log_security_event(
+            "hed_string_conversion_security_error",
+            {"error": str(e), "tool": "convert_hed_string_to_short"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(e.error_code, str(e))
+
+    except RateLimitError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.RATE_LIMITED, str(e))
+
+    except TimeoutError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.TIMEOUT_ERROR, str(e))
+
+    except Exception as e:
+        logger.error(f"Unexpected error in convert_hed_string_to_short: {e}")
+        security_auditor.log_security_event(
+            "hed_string_conversion_unexpected_error",
+            {"error": str(e), "tool": "convert_hed_string_to_short"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(
+            MCPErrorCode.INTERNAL_ERROR, "Conversion failed due to internal error"
+        )
+
+
+@mcp.tool()
+@with_rate_limiting("convert_hed_string_to_long")
+@with_resource_management("convert_hed_string_to_long")
+async def convert_hed_string_to_long(
+    hed_string: str = Field(description="HED string to convert to long form"),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    check_for_warnings: bool = Field(
+        default=True, description="Include warnings in validation before conversion"
+    ),
+) -> Dict[str, Any]:
+    """
+    Convert a HED string from short form to long form.
+
+    This tool converts HED tags from their abbreviated form (short form) to
+    their full hierarchical path (long form). For example:
+    'Experimental-stimulus' becomes 'Event/Category/Experimental-stimulus'
+
+    Args:
+        hed_string: The HED string to convert to long form
+        schema_version: HED schema version in X.Y.Z format (default: "8.3.0")
+        check_for_warnings: Whether to include validation warnings (default: True)
+
+    Returns:
+        Dict containing conversion results with success status, converted string, and any errors
+    """
+    await _initialize_hed_components()
+
+    try:
+        # Validate and sanitize inputs using Pydantic model
+        request = validate_request_model(
+            HedStringValidationRequest,
+            {
+                "hed_string": hed_string,
+                "schema_version": schema_version,
+                "check_for_warnings": check_for_warnings,
+            },
+        )
+
+        # Log the conversion request for audit
+        security_auditor.log_security_event(
+            "hed_string_conversion_request",
+            {
+                "conversion_type": "to_long",
+                "schema_version": request.schema_version,
+                "string_length": len(request.hed_string),
+                "string_hash": hash_sensitive_data(request.hed_string)[:8],
+            },
+            "INFO",
+        )
+
+        # Initialize HED wrapper
+        wrapper = HedWrapper()
+
+        # Perform conversion
+        conversion_result = await wrapper.convert_hed_string(
+            request.hed_string,
+            conversion_type="to_long",
+            schema_version=request.schema_version,
+            check_for_warnings=request.check_for_warnings,
+        )
+
+        # Add metadata to response
+        conversion_result.update(
+            {
+                "request_metadata": {
+                    "conversion_type": "to_long",
+                    "schema_version": request.schema_version,
+                    "string_length": len(request.hed_string),
+                    "conversion_timestamp": datetime.utcnow().isoformat(),
+                    "check_warnings": request.check_for_warnings,
+                }
+            }
+        )
+
+        return conversion_result
+
+    except SecurityError as e:
+        security_auditor.log_security_event(
+            "hed_string_conversion_security_error",
+            {"error": str(e), "tool": "convert_hed_string_to_long"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(e.error_code, str(e))
+
+    except RateLimitError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.RATE_LIMITED, str(e))
+
+    except TimeoutError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.TIMEOUT_ERROR, str(e))
+
+    except Exception as e:
+        logger.error(f"Unexpected error in convert_hed_string_to_long: {e}")
+        security_auditor.log_security_event(
+            "hed_string_conversion_unexpected_error",
+            {"error": str(e), "tool": "convert_hed_string_to_long"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(
+            MCPErrorCode.INTERNAL_ERROR, "Conversion failed due to internal error"
+        )
+
+
+@mcp.tool()
+@with_rate_limiting("convert_sidecar_to_short")
+@with_resource_management("convert_sidecar_to_short")
+@with_security_validation()
+async def convert_sidecar_to_short(
+    sidecar_file: str = Field(description="Path to JSON sidecar file"),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    expand_defs: bool = Field(
+        default=False, description="Expand definitions when converting"
+    ),
+    check_for_warnings: bool = Field(
+        default=True, description="Include warnings in validation before conversion"
+    ),
+    safe_mode: bool = Field(
+        default=False,
+        description="Enable strict directory access controls. Set to true when processing untrusted files or when enhanced security is needed. When false, allows broader file system access while still preventing path traversal attacks.",
+    ),
+) -> Dict[str, Any]:
+    """
+    Convert a JSON sidecar file from long form to short form.
+
+    This tool converts HED tags within a JSON sidecar file from their full
+    hierarchical path (long form) to their abbreviated form (short form).
+
+    Args:
+        sidecar_file: Path to the JSON sidecar file to convert
+        schema_version: HED schema version in X.Y.Z format (default: "8.3.0")
+        expand_defs: Whether to expand definitions when converting (default: False)
+        check_for_warnings: Whether to include validation warnings (default: True)
+        safe_mode: Enable strict directory access controls (default: False)
+
+    Returns:
+        Dict containing conversion results with success status, converted sidecar JSON, and any errors
+    """
+    await _initialize_hed_components()
+
+    try:
+        # Validate and sanitize inputs
+        file_path = Path(sidecar_file)
+        if not file_path.exists():
+            raise SecurityError(f"Sidecar file not found: {sidecar_file}")
+
+        if not file_path.is_file():
+            raise SecurityError(f"Path is not a file: {sidecar_file}")
+
+        # Check file size limits (10MB for JSON files)
+        file_size = file_path.stat().st_size
+        max_size = 10 * 1024 * 1024  # 10MB
+        if file_size > max_size:
+            raise SecurityError(f"File too large: {file_size} bytes > {max_size} bytes")
+
+        # Log the conversion request for audit
+        security_auditor.log_security_event(
+            "sidecar_conversion_request",
+            {
+                "conversion_type": "to_short",
+                "file_path": str(file_path),
+                "file_size": file_size,
+                "schema_version": schema_version,
+                "expand_defs": expand_defs,
+            },
+            "INFO",
+        )
+
+        # Initialize HED wrapper
+        wrapper = HEDWrapper()
+
+        # Perform conversion
+        conversion_result = await wrapper.convert_sidecar_json(
+            file_path,
+            conversion_type="to_short",
+            schema_version=schema_version,
+            expand_defs=expand_defs,
+            check_for_warnings=check_for_warnings,
+        )
+
+        # Add metadata to response
+        conversion_result.update(
+            {
+                "request_metadata": {
+                    "conversion_type": "to_short",
+                    "schema_version": schema_version,
+                    "file_path": str(file_path),
+                    "file_size": file_size,
+                    "expand_defs": expand_defs,
+                    "conversion_timestamp": datetime.utcnow().isoformat(),
+                }
+            }
+        )
+
+        return conversion_result
+
+    except SecurityError as e:
+        security_auditor.log_security_event(
+            "sidecar_conversion_security_error",
+            {"error": str(e), "tool": "convert_sidecar_to_short"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(e.error_code, str(e))
+
+    except RateLimitError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.RATE_LIMITED, str(e))
+
+    except TimeoutError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.TIMEOUT_ERROR, str(e))
+
+    except Exception as e:
+        logger.error(f"Unexpected error in convert_sidecar_to_short: {e}")
+        security_auditor.log_security_event(
+            "sidecar_conversion_unexpected_error",
+            {"error": str(e), "tool": "convert_sidecar_to_short"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(
+            MCPErrorCode.INTERNAL_ERROR, "Conversion failed due to internal error"
+        )
+
+
+@mcp.tool()
+@with_rate_limiting("convert_sidecar_to_long")
+@with_resource_management("convert_sidecar_to_long")
+@with_security_validation()
+async def convert_sidecar_to_long(
+    sidecar_file: str = Field(description="Path to JSON sidecar file"),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    expand_defs: bool = Field(
+        default=False, description="Expand definitions when converting"
+    ),
+    check_for_warnings: bool = Field(
+        default=True, description="Include warnings in validation before conversion"
+    ),
+    safe_mode: bool = Field(
+        default=False,
+        description="Enable strict directory access controls. Set to true when processing untrusted files or when enhanced security is needed. When false, allows broader file system access while still preventing path traversal attacks.",
+    ),
+) -> Dict[str, Any]:
+    """
+    Convert a JSON sidecar file from short form to long form.
+
+    This tool converts HED tags within a JSON sidecar file from their abbreviated
+    form (short form) to their full hierarchical path (long form).
+
+    Args:
+        sidecar_file: Path to the JSON sidecar file to convert
+        schema_version: HED schema version in X.Y.Z format (default: "8.3.0")
+        expand_defs: Whether to expand definitions when converting (default: False)
+        check_for_warnings: Whether to include validation warnings (default: True)
+        safe_mode: Enable strict directory access controls (default: False)
+
+    Returns:
+        Dict containing conversion results with success status, converted sidecar JSON, and any errors
+    """
+    await _initialize_hed_components()
+
+    try:
+        # Validate and sanitize inputs
+        file_path = Path(sidecar_file)
+        if not file_path.exists():
+            raise SecurityError(f"Sidecar file not found: {sidecar_file}")
+
+        if not file_path.is_file():
+            raise SecurityError(f"Path is not a file: {sidecar_file}")
+
+        # Check file size limits (10MB for JSON files)
+        file_size = file_path.stat().st_size
+        max_size = 10 * 1024 * 1024  # 10MB
+        if file_size > max_size:
+            raise SecurityError(f"File too large: {file_size} bytes > {max_size} bytes")
+
+        # Log the conversion request for audit
+        security_auditor.log_security_event(
+            "sidecar_conversion_request",
+            {
+                "conversion_type": "to_long",
+                "file_path": str(file_path),
+                "file_size": file_size,
+                "schema_version": schema_version,
+                "expand_defs": expand_defs,
+            },
+            "INFO",
+        )
+
+        # Initialize HED wrapper
+        wrapper = HEDWrapper()
+
+        # Perform conversion
+        conversion_result = await wrapper.convert_sidecar_json(
+            file_path,
+            conversion_type="to_long",
+            schema_version=schema_version,
+            expand_defs=expand_defs,
+            check_for_warnings=check_for_warnings,
+        )
+
+        # Add metadata to response
+        conversion_result.update(
+            {
+                "request_metadata": {
+                    "conversion_type": "to_long",
+                    "schema_version": schema_version,
+                    "file_path": str(file_path),
+                    "file_size": file_size,
+                    "expand_defs": expand_defs,
+                    "conversion_timestamp": datetime.utcnow().isoformat(),
+                }
+            }
+        )
+
+        return conversion_result
+
+    except SecurityError as e:
+        security_auditor.log_security_event(
+            "sidecar_conversion_security_error",
+            {"error": str(e), "tool": "convert_sidecar_to_long"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(e.error_code, str(e))
+
+    except RateLimitError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.RATE_LIMITED, str(e))
+
+    except TimeoutError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.TIMEOUT_ERROR, str(e))
+
+    except Exception as e:
+        logger.error(f"Unexpected error in convert_sidecar_to_long: {e}")
+        security_auditor.log_security_event(
+            "sidecar_conversion_unexpected_error",
+            {"error": str(e), "tool": "convert_sidecar_to_long"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(
+            MCPErrorCode.INTERNAL_ERROR, "Conversion failed due to internal error"
+        )
 
 
 @mcp.tool()
@@ -1440,62 +1887,367 @@ async def get_schema_tags(version: str) -> str:
 @mcp.resource("hed://validation/rules")
 async def get_validation_rules() -> str:
     """
-    Provide information about HED validation rules and error types.
+    Provide comprehensive information about HED validation rules and current best practices.
 
-    Returns structured documentation of validation rules applied by the server.
+    Returns structured documentation of validation rules based on the HED specification
+    and current standards used in hed-web and the broader HED ecosystem.
     """
     await _initialize_hed_components()
 
     rules = """
-HED Validation Rules and Guidelines
-==================================
+HED Validation Rules and Guidelines (Current Standards)
+=====================================================
 
-1. SYNTAX RULES:
-   • Tags must use proper formatting with forward slashes for hierarchy
-   • Required tags must be present in annotations
-   • Tag values must match expected data types (numeric, text, etc.)
-   • Parentheses must be balanced for grouping
-   • Commas separate multiple tags or tag groups
+## 1. HED STRING SYNTAX RULES
 
-2. SEMANTIC RULES:
-   • All tags must exist in the specified HED schema
-   • Value constraints must be satisfied (e.g., units, ranges)
-   • Temporal relationships must be logically consistent
-   • Required tags for specific contexts must be present
+### Tag Structure
+• Tags use hierarchical paths separated by forward slashes (/)
+• Case-insensitive tag names (Event/Category = event/category)
+• No spaces around forward slashes: "Sensory-event/Visual" ✓, "Sensory-event / Visual" ✗
+• Tag groups enclosed in parentheses for logical grouping
+• Multiple tags/groups separated by commas
 
-3. SCHEMA COMPLIANCE:
-   • Tags must exist in the loaded schema version
-   • Deprecated tags generate warnings
-   • Extension rules apply for custom tags (use # prefix)
-   • Tag attributes must match schema definitions
+### Value Requirements
+• Value-requiring tags must have values: "Duration/5 s" ✓, "Duration" ✗
+• Numeric values with appropriate units: "Duration/500 ms", "Weight/2.5 kg"
+• Text values in quotes for special characters: "Label/stimulus with spaces"
 
-4. ERROR TYPES:
-   • ERROR: Critical validation failures that prevent processing
-   • WARNING: Style issues or recommendations for improvement
-   • INFO: Suggestions and best practices
+### Placeholder Support
+• Curly braces for value placeholders: "Duration/{Duration}" This places the value of the Duration column in the Duration after the slash for each row.
+• Hash symbol (#) for custom extensions: "Custom-tag/#my-extension"
 
-5. VALIDATION PROCESS:
-   • String parsing and syntax checking
-   • Schema lookup and tag validation
-   • Semantic rule application
-   • Error reporting with line numbers and suggestions
+## 2. SCHEMA COMPLIANCE RULES
 
-6. SUPPORTED FORMATS:
-   • Raw HED strings (comma-separated tags)
-   • TSV files with HED columns
-   • JSON sidecars with HED annotations
-   • BIDS-compatible event files
+### Tag Validation
+• All tags must exist in the specified HED schema version
+• Deprecated tags generate warnings but are still valid
+• Required child tags must be present for certain parent tags
+• Suggested tags generate informational messages
+
+### Units and Value Classes
+• Unit classes must use valid units (time: s, ms, Hz; spatial: m, cm, degrees)
+• Numeric ranges must be within schema-defined bounds
+• String values must match allowed patterns when specified
+
+## 3. STRUCTURAL VALIDATION
+
+### Group Requirements
+• Balanced parentheses: "(Event/Category, Duration/2 s)" ✓
+• Proper comma placement between tags and groups
+• No empty groups or dangling commas
+
+### Definition Tags
+• Def tags must follow format: "Def/my-definition"
+• Def-expand tags reference existing definitions
+• Definition scope validation in multi-line annotations
+
+## 4. BIDS INTEGRATION RULES
+
+### Event File Validation
+• Required columns: onset, duration (except for MEEG)
+• HED column or sidecar annotations required for HED validation
+• Numeric onset/duration values required
+• "n/a" accepted for missing HED annotations
+
+### Sidecar File Validation
+• Valid JSON format required
+• HED key structure: {"column_name": {"HED": "tag_string"}}
+• Value mappings: {"HED": {"value1": "tags1", "value2": "tags2"}}
+• Categorical vs continuous column handling
+
+## 5. ERROR SEVERITY LEVELS
+
+### ERRORS (Must Fix)
+• Invalid tag names not in schema
+• Malformed syntax (unbalanced parentheses, invalid characters)
+• Missing required values for value-requiring tags
+• Invalid units or out-of-range numeric values
+
+### WARNINGS (Should Fix)
+• Deprecated tags (still valid but discouraged)
+• Missing suggested tags for completeness
+• Style inconsistencies (spacing, capitalization)
+• Non-standard but valid constructions
+
+### INFO (Recommendations)
+• Suggestions for more specific tags
+• Best practice recommendations
+• Schema update notifications
+
+## 6. VALIDATION TOOLS AVAILABLE
+
+### String Validation
+• validate_hed_string: Single HED string validation
+• Immediate feedback with detailed error locations
+• Schema version specification support
+
+### File Validation
+• validate_hed_file: Events file validation
+• validate_events_with_sidecar: Combined events + sidecar validation
+• validate_sidecar_json: Standalone sidecar validation
+• validate_hed_columns: Specific column validation
+
+### Analysis Tools
+• analyze_hed_spreadsheet: Comprehensive spreadsheet analysis
+• generate_hed_sidecar: Automatic sidecar template generation
+• get_server_info: Server capabilities and status
+
+## 7. CURRENT HED STANDARDS (2024)
+
+### Recommended Practices
+• Use HED 8.3.0+ for new annotations
+• Include both general and specific tags: "Sensory-event/Visual/Face"
+• Add temporal information: "Duration/2 s", "Onset"
+• Use standard event categories: Event/Category, Participant-response
+• Include experimental context: Task-property, Experimental-stimulus
+• Use short tags. Each tag is unique in the schema, therefore, the full tag hierrchy can be inferred from the tag name.
+For example, Visual-presentation means Property/Sensory-property/Sensory-presentation/Visual-presentation
+
+### Common Patterns
+• Stimulus presentation: "(Sensory-event/Visual, Duration/2 s, Event/Category)"
+• Response events: "(Participant-response, Event/Category, Duration/1 s)"
+• Experimental conditions: "(Experimental-stimulus)" This is equivalent to "(Task-property/Task-event-role/Experimental-stimulus)".
+
+### BIDS Best Practices
+• Use sidecar files for value mappings
+• Minimize HED column usage in favor of sidecars
+• Document custom extensions with descriptions
+• Validate before data sharing
+
+## 8. SCHEMA INFORMATION
 """
 
-    # Add server-specific information if available
+    # Add dynamic schema information if available
     if HED_AVAILABLE and _schema_handler is not None:
-        loaded_versions = _schema_handler.get_loaded_schema_versions()
-        if loaded_versions:
-            rules += "\n\nCURRENTLY AVAILABLE SCHEMAS:\n"
-            for version in loaded_versions:
-                rules += f"   • HED {version}\n"
+        try:
+            current_version = _schema_handler.get_current_version()
+            if current_version:
+                rules += (
+                    f"\n### Currently Loaded Schema\n• HED Version: {current_version}\n"
+                )
+
+            available_schemas = _schema_handler.get_available_schemas()
+            if available_schemas:
+                rules += "\n### Available Schema Versions\n"
+                for schema_info in available_schemas[:5]:  # Limit to 5 most recent
+                    rules += f"• {schema_info.get('version', 'Unknown')}: {schema_info.get('description', 'No description')}\n"
+        except Exception as e:
+            logger.debug(f"Could not retrieve schema information: {e}")
+
+    rules += """
+
+## 9. GETTING HELP
+
+### Resources
+• HED Specification: https://hed-specification.readthedocs.io/
+• HED Schema Browser: https://hedtools.org/
+• BIDS-HED Integration: https://bids-specification.readthedocs.io/
+
+### Validation Workflow
+1. Start with validate_hed_string for individual annotations
+2. Use generate_hed_sidecar for automatic template creation
+3. Validate complete datasets with validate_events_with_sidecar
+4. Iterate based on validation feedback
+5. Use analyze_hed_spreadsheet for comprehensive review
+
+For technical support and current validation standards, refer to the HED
+specification documentation and the hedtools community resources.
+"""
 
     return rules
+
+
+@mcp.resource("hed://examples/practical")
+async def get_hed_practical_examples() -> str:
+    """
+    Provide practical HED annotation examples for common experimental scenarios.
+
+    Returns comprehensive examples showing proper HED usage for typical
+    neuroscience experiments and BIDS datasets.
+    """
+    await _initialize_hed_components()
+
+    examples = """
+Practical HED Annotation Examples (Short Form)
+==============================================
+
+## IMPORTANT: Use Short-Form Tags
+
+HED 8.3+ supports and RECOMMENDS using short-form tags:
+• Use: "Experimental-stimulus" instead of "Task-property/Task-event-role/Experimental-stimulus"
+• Use: "Red" instead of "Property/Sensory-property/Sensory-attribute/Visual-attribute/Color/CSS-color/Red-color/Red"
+• HED tools automatically expand short tags to full hierarchical paths when needed
+• Short form makes annotations more readable and manageable
+• All examples below use the recommended short-form format
+
+## 1. VISUAL STIMULUS EXPERIMENTS
+
+### Basic Visual Stimulus
+"Sensory-event, Experimental-stimulus, (Red, Rectangle)"
+
+### Face Perception Task
+"Sensory-event, Experimental-stimulus, (Photograph, Face-image)"
+
+### Visual Attention Cue
+"Sensory-event, Experimental-stimulus, (Center, Duration/200 ms)"
+
+## 2. AUDITORY EXPERIMENTS
+
+### Pure Tone Stimulus
+"Sensory-event, Experimental-stimulus, (Sound-volume/60 dB, Frequency/1000 Hz)"
+
+### Speech Stimulus
+"Sensory-event, Experimental-stimulus, (Speech, Word-stimulus)"
+
+## 3. MOTOR RESPONSES
+
+### Button Press Response
+"Agent-action, Human-agent, Press, (Experiment-participant, Response-time/350 ms)"
+
+### Correct Response
+"Agent-action, Human-agent, (Experiment-participant, Correct, Positive)"
+
+### Error Response
+"Agent-action, Human-agent, (Experiment-participant, Incorrect, Negative)"
+
+## 4. TASK STRUCTURE
+
+### Trial Onset
+"Experiment-structure, (Onset, Trial-start)"
+
+### Block Transition
+"Experiment-structure, (Transition, Block-change)"
+
+### Rest Period
+"Experiment-structure, (Offset, Rest)"
+
+## 5. COGNITIVE PROCESSES
+
+### Working Memory Task
+"Agent-action, Human-agent, (Experiment-participant, Cognitive, N-back-2)"
+
+### Decision Making
+"Agent-action, Human-agent, (Experiment-participant, Cognitive, Binary-choice)"
+
+### Attention Focus
+"Agent-action, Human-agent, (Experiment-participant, Cognitive, Visual-target)"
+
+## 6. EXPERIMENTAL CONDITIONS
+
+### Congruent Condition
+"Experiment-structure, Experimental-condition, (Congruent, Flanker-congruent)"
+
+### Incongruent Condition
+"Experiment-structure, Experimental-condition, (Incongruent, Flanker-incongruent)"
+
+### High Load Condition
+"Experiment-structure, Experimental-condition, (High-demand, Dual-task)"
+
+## 7. PHYSIOLOGICAL EVENTS
+
+### Eye Blink Artifact
+"Data-feature, (EEG, Eye-movement-artifact, Duration/150 ms)"
+
+### Muscle Artifact
+"Data-feature, (EEG, Muscle-artifact, Facial-muscle)"
+
+## 8. SIDECAR JSON EXAMPLES
+
+### Categorical Column Mapping
+```json
+{
+  "stimulus_type": {
+    "HED": {
+      "face": "Sensory-event, Experimental-stimulus, Photograph",
+      "house": "Sensory-event, Experimental-stimulus, Building",
+      "scrambled": "Sensory-event, Experimental-stimulus, (Image, Scrambled)"
+    }
+  }
+}
+```
+
+### Numerical Column with Units
+```json
+{
+  "reaction_time": {
+    "HED": "Agent-action, Human-agent, (Experiment-participant, Response-time/# ms)"
+  }
+}
+```
+
+### Definition Example
+```json
+{
+  "trial_type": {
+    "HED": {
+      "target": "Def/Target-stimulus",
+      "distractor": "Def/Distractor-stimulus"
+    }
+  },
+  "HED": {
+    "Def/Target-stimulus": "(Sensory-event, Experimental-stimulus, (Target, Relevant))",
+    "Def/Distractor-stimulus": "(Sensory-event, Experimental-stimulus, (Distractor, Irrelevant))"
+  }
+}
+```
+
+## 9. COMMON PATTERNS
+
+### Time-locked Events
+- Always include Duration when event has measurable duration
+- Use onset time for precise temporal alignment
+- Add temporal context (before/after other events)
+
+### Multi-modal Experiments
+- Combine sensory modalities: "Sensory-event, Auditory, Visual"
+- Use Property tags to specify cross-modal relationships
+- Maintain temporal synchronization information
+
+### Behavioral Analysis
+- Include performance metrics (accuracy, response time)
+- Tag error types for analysis filtering
+- Use consistent condition labeling across trials
+
+## 10. BEST PRACTICES
+
+### Tag Selection (SHORT FORM PREFERRED)
+• Use short tags: "Red" not "Property/.../Visual-attribute/Color/.../Red"
+• HED tools expand automatically: "Red" becomes full hierarchy when needed
+• Use specific rather than general tags when possible
+• Include both sensory and cognitive aspects of stimuli
+• Add context information for analysis filtering
+
+### Organization
+• Group related tags with parentheses for clarity
+• Use definitions for repeated complex annotations
+• Maintain consistent labeling conventions
+• Follow hierarchical structure: Event > specifics
+
+### Validation
+• Always validate against current HED schema
+• Check for deprecated tags and update regularly
+• Test annotations with actual analysis pipelines
+• Use short-form tags in annotations (tools handle conversion)
+
+### Short vs Long Form Usage
+• ANNOTATIONS: Always use short form (recommended)
+• TOOLS: Can work with both short and long form
+• CONVERSION: Tools automatically expand/contract as needed
+• READABILITY: Short form is much more human-readable
+
+---
+
+These examples follow HED 8.3.0 standards using RECOMMENDED SHORT-FORM tags.
+All examples use valid short tags from the official HED 8.3.0 schema that
+HED tools will automatically expand to full hierarchical paths when needed.
+
+For validation and processing, HED tools handle the tag expansion:
+- Input: "Red"
+- Expanded: "Property/Sensory-property/Sensory-attribute/Visual-attribute/Color/CSS-color/Red-color/Red"
+- But you only need to write: "Red"
+"""
+
+    return examples
 
 
 def _verify_migration():
@@ -1832,6 +2584,656 @@ def main():
     except Exception as e:
         logger.error(f"Fatal server error: {e}")
         sys.exit(1)
+
+
+@mcp.tool()
+@with_rate_limiting("validate_events_with_sidecar")
+@with_resource_management("validate_events_with_sidecar")
+@with_security_validation()
+async def validate_events_with_sidecar(
+    events_file: str = Field(description="Path to BIDS events file (TSV)"),
+    sidecar_file: str = Field(description="Path to JSON sidecar file"),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    check_for_warnings: bool = Field(
+        default=True, description="Include warnings in validation"
+    ),
+    safe_mode: bool = Field(
+        default=False,
+        description="Enable strict directory access controls. Set to true when processing untrusted files or when enhanced security is needed. When false, allows broader file system access while still preventing path traversal attacks.",
+    ),
+) -> Dict[str, Any]:
+    """
+    Validate BIDS events file with JSON sidecar file.
+
+    This tool validates HED annotations in a BIDS events file (TSV) using the
+    corresponding JSON sidecar file that contains HED column definitions.
+
+    Args:
+        events_file: Path to BIDS events file (TSV format)
+        sidecar_file: Path to JSON sidecar file with HED definitions
+        schema_version: HED schema version in X.Y.Z format (default: "8.3.0")
+        check_for_warnings: Whether to include validation warnings (default: True)
+        safe_mode: Enable strict directory access controls (default: False)
+
+    Returns:
+        Dict containing validation results with is_valid, errors, warnings, and statistics
+
+    Raises:
+        SecurityError: If file access is denied or security constraints are violated
+        RateLimitError: If rate limits are exceeded
+        TimeoutError: If validation takes too long
+    """
+    try:
+        # Validate and sanitize inputs
+        request = validate_request_model(
+            HedEventsValidationRequest,
+            {
+                "events_file": events_file,
+                "sidecar_file": sidecar_file,
+                "schema_version": schema_version,
+                "check_for_warnings": check_for_warnings,
+            },
+        )
+
+        # Verify files exist and are accessible
+        events_path = Path(request.events_file)
+        sidecar_path = Path(request.sidecar_file)
+
+        for file_path in [events_path, sidecar_path]:
+            if not file_path.exists():
+                raise SecurityError(f"File not found: {file_path}")
+            if not file_path.is_file():
+                raise SecurityError(f"Path is not a file: {file_path}")
+
+        # Check file size limits
+        for file_path in [events_path, sidecar_path]:
+            file_size = file_path.stat().st_size
+            max_size = 100 * 1024 * 1024  # 100MB
+            if file_size > max_size:
+                raise SecurityError(
+                    f"File too large: {file_size} bytes > {max_size} bytes"
+                )
+
+        # Log the validation request
+        security_auditor.log_security_event(
+            "events_sidecar_validation_request",
+            {
+                "events_file": str(events_path),
+                "sidecar_file": str(sidecar_path),
+                "schema_version": request.schema_version,
+                "check_warnings": request.check_for_warnings,
+            },
+            "INFO",
+        )
+
+        # Initialize HED wrapper
+        wrapper = HedWrapper()
+
+        # Perform validation
+        validation_result = await wrapper.validate_events_with_sidecar(
+            events_path,
+            sidecar_path,
+            schema_version=request.schema_version,
+            check_for_warnings=request.check_for_warnings,
+        )
+
+        # Add metadata to response
+        validation_result.update(
+            {
+                "request_metadata": {
+                    "events_file": str(events_path),
+                    "sidecar_file": str(sidecar_path),
+                    "schema_version": request.schema_version,
+                    "validation_timestamp": datetime.utcnow().isoformat(),
+                    "check_warnings": request.check_for_warnings,
+                }
+            }
+        )
+
+        return validation_result
+
+    except SecurityError as e:
+        security_auditor.log_security_event(
+            "events_sidecar_validation_security_error",
+            {"error": str(e), "tool": "validate_events_with_sidecar"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(e.error_code, str(e))
+
+    except RateLimitError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.RATE_LIMITED, str(e))
+
+    except TimeoutError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.TIMEOUT_ERROR, str(e))
+
+    except Exception as e:
+        logger.error(f"Unexpected error in validate_events_with_sidecar: {e}")
+        security_auditor.log_security_event(
+            "events_sidecar_validation_unexpected_error",
+            {"error": str(e), "tool": "validate_events_with_sidecar"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(MCPErrorCode.INTERNAL_ERROR, str(e))
+
+
+@mcp.tool()
+@with_rate_limiting("validate_sidecar_json")
+@with_resource_management("validate_sidecar_json")
+@with_security_validation()
+async def validate_sidecar_json(
+    sidecar_file: str = Field(description="Path to JSON sidecar file"),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    check_for_warnings: bool = Field(
+        default=True, description="Include warnings in validation"
+    ),
+    safe_mode: bool = Field(
+        default=False,
+        description="Enable strict directory access controls. Set to true when processing untrusted files or when enhanced security is needed. When false, allows broader file system access while still preventing path traversal attacks.",
+    ),
+) -> Dict[str, Any]:
+    """
+    Validate a JSON sidecar file for HED compliance.
+
+    This tool validates HED annotations in a JSON sidecar file, checking that all
+    HED strings are syntactically correct and comply with the specified schema.
+
+    Args:
+        sidecar_file: Path to JSON sidecar file with HED definitions
+        schema_version: HED schema version in X.Y.Z format (default: "8.3.0")
+        check_for_warnings: Whether to include validation warnings (default: True)
+        safe_mode: Enable strict directory access controls (default: False)
+
+    Returns:
+        Dict containing validation results with is_valid, errors, and warnings
+
+    Raises:
+        SecurityError: If file access is denied or security constraints are violated
+        RateLimitError: If rate limits are exceeded
+        TimeoutError: If validation takes too long
+    """
+    try:
+        # Validate and sanitize inputs
+        request = validate_request_model(
+            HedSidecarValidationRequest,
+            {
+                "sidecar_file": sidecar_file,
+                "schema_version": schema_version,
+                "check_for_warnings": check_for_warnings,
+            },
+        )
+
+        # Verify file exists and is accessible
+        sidecar_path = Path(request.sidecar_file)
+
+        if not sidecar_path.exists():
+            raise SecurityError(f"File not found: {sidecar_path}")
+        if not sidecar_path.is_file():
+            raise SecurityError(f"Path is not a file: {sidecar_path}")
+
+        # Check file size limits
+        file_size = sidecar_path.stat().st_size
+        max_size = 10 * 1024 * 1024  # 10MB for JSON files
+        if file_size > max_size:
+            raise SecurityError(f"File too large: {file_size} bytes > {max_size} bytes")
+
+        # Log the validation request
+        security_auditor.log_security_event(
+            "sidecar_validation_request",
+            {
+                "sidecar_file": str(sidecar_path),
+                "schema_version": request.schema_version,
+                "check_warnings": request.check_for_warnings,
+            },
+            "INFO",
+        )
+
+        # Initialize HED wrapper
+        wrapper = HedWrapper()
+
+        # Perform validation
+        validation_result = await wrapper.validate_sidecar_json(
+            sidecar_path,
+            schema_version=request.schema_version,
+            check_for_warnings=request.check_for_warnings,
+        )
+
+        # Add metadata to response
+        validation_result.update(
+            {
+                "request_metadata": {
+                    "sidecar_file": str(sidecar_path),
+                    "schema_version": request.schema_version,
+                    "validation_timestamp": datetime.utcnow().isoformat(),
+                    "check_warnings": request.check_for_warnings,
+                }
+            }
+        )
+
+        return validation_result
+
+    except SecurityError as e:
+        security_auditor.log_security_event(
+            "sidecar_validation_security_error",
+            {"error": str(e), "tool": "validate_sidecar_json"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(e.error_code, str(e))
+
+    except RateLimitError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.RATE_LIMITED, str(e))
+
+    except TimeoutError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.TIMEOUT_ERROR, str(e))
+
+    except Exception as e:
+        logger.error(f"Unexpected error in validate_sidecar_json: {e}")
+        security_auditor.log_security_event(
+            "sidecar_validation_unexpected_error",
+            {"error": str(e), "tool": "validate_sidecar_json"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(MCPErrorCode.INTERNAL_ERROR, str(e))
+
+
+@mcp.tool()
+@with_rate_limiting("check_hed_quality")
+@with_resource_management("check_hed_quality")
+@with_security_validation()
+async def check_hed_quality(
+    file_path: str = Field(description="Path to HED file to check quality"),
+    file_type: str = Field(
+        default="auto",
+        description="Type of file: 'sidecar', 'events', 'string', or 'auto' to detect",
+    ),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    check_level: str = Field(
+        default="comprehensive",
+        description="Quality check level: 'basic', 'thorough', 'comprehensive'",
+    ),
+    safe_mode: bool = Field(
+        default=False,
+        description="Enable strict directory access controls. Set to true when processing untrusted files or when enhanced security is needed. When false, allows broader file system access while still preventing path traversal attacks.",
+    ),
+) -> Dict[str, Any]:
+    """
+    Perform comprehensive quality checking on HED annotations beyond basic validation.
+
+    This tool performs deep quality analysis including:
+    - Validation completeness and accuracy
+    - Best practice adherence
+    - Annotation consistency
+    - Coverage analysis
+    - Performance metrics
+    - Improvement recommendations
+
+    Args:
+        file_path: Path to file containing HED annotations
+        file_type: Type of file to analyze ('sidecar', 'events', 'string', 'auto')
+        schema_version: HED schema version for validation
+        check_level: Depth of quality analysis
+        safe_mode: Enable strict directory access controls
+
+    Returns:
+        Dict containing comprehensive quality metrics and recommendations
+    """
+    try:
+        # Validate inputs
+        request = validate_request_model(
+            HedQualityCheckRequest,
+            {
+                "file_path": file_path,
+                "file_type": file_type,
+                "schema_version": schema_version,
+                "check_level": check_level,
+            },
+        )
+
+        # Verify file exists and is accessible
+        file_path_obj = Path(request.file_path)
+
+        if not file_path_obj.exists():
+            raise SecurityError(f"File not found: {file_path_obj}")
+        if not file_path_obj.is_file():
+            raise SecurityError(f"Path is not a file: {file_path_obj}")
+
+        # Check file size limits
+        file_size = file_path_obj.stat().st_size
+        max_size = 50 * 1024 * 1024  # 50MB
+        if file_size > max_size:
+            raise SecurityError(f"File too large: {file_size} bytes > {max_size} bytes")
+
+        # Initialize HED wrapper
+        wrapper = HedWrapper()
+
+        # Perform quality analysis
+        quality_result = await wrapper.check_hed_quality(
+            file_path_obj,
+            file_type=request.file_type,
+            schema_version=request.schema_version,
+            check_level=request.check_level,
+        )
+
+        # Add metadata to response
+        quality_result.update(
+            {
+                "request_metadata": {
+                    "file_path": str(file_path_obj),
+                    "file_type": request.file_type,
+                    "schema_version": request.schema_version,
+                    "check_level": request.check_level,
+                    "analysis_timestamp": datetime.utcnow().isoformat(),
+                }
+            }
+        )
+
+        return quality_result
+
+    except SecurityError as e:
+        security_auditor.log_security_event(
+            "quality_check_security_error",
+            {"error": str(e), "tool": "check_hed_quality"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(e.error_code, str(e))
+
+    except RateLimitError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.RATE_LIMITED, str(e))
+
+    except TimeoutError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.TIMEOUT_ERROR, str(e))
+
+    except Exception as e:
+        logger.error(f"Unexpected error in check_hed_quality: {e}")
+        security_auditor.log_security_event(
+            "quality_check_unexpected_error",
+            {"error": str(e), "tool": "check_hed_quality"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(MCPErrorCode.INTERNAL_ERROR, str(e))
+
+
+@mcp.tool()
+@with_rate_limiting("search_hed_string")
+@with_resource_management("search_hed_string")
+async def search_hed_string(
+    search_query: str = Field(description="Text to search for"),
+    search_in: str = Field(
+        default="schema",
+        description="Where to search: 'schema', 'string', or 'both'",
+    ),
+    hed_string: Optional[str] = Field(
+        default=None,
+        description="HED string to search in (required if search_in includes 'string')",
+    ),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    search_type: str = Field(
+        default="contains",
+        description="Type of search: 'contains', 'exact', 'startswith', 'regex'",
+    ),
+    case_sensitive: bool = Field(
+        default=False, description="Whether search should be case sensitive"
+    ),
+    max_results: int = Field(
+        default=50, description="Maximum number of results to return (1-200)"
+    ),
+) -> Dict[str, Any]:
+    """
+    Search for HED tags or patterns in schema or HED strings.
+
+    Supports multiple search types and can search in HED schema tags,
+    within provided HED strings, or both. Useful for exploring available
+    tags, finding specific patterns, or validating tag usage.
+    """
+    try:
+        # Validate and sanitize inputs using Pydantic model
+        request = validate_request_model(
+            HedSearchRequest,
+            {
+                "search_query": search_query,
+                "search_in": search_in,
+                "hed_string": hed_string,
+                "schema_version": schema_version,
+                "search_type": search_type,
+                "case_sensitive": case_sensitive,
+                "max_results": max_results,
+            },
+        )
+
+        # Log the search request for audit
+        security_auditor.log_security_event(
+            "hed_search_request",
+            {
+                "search_query": request.search_query,
+                "search_in": request.search_in,
+                "search_type": request.search_type,
+                "schema_version": request.schema_version,
+                "case_sensitive": request.case_sensitive,
+                "max_results": request.max_results,
+                "has_hed_string": request.hed_string is not None,
+            },
+            "INFO",
+        )
+
+        # Initialize HED wrapper
+        wrapper = HedWrapper()
+
+        # Perform search
+        search_result = await wrapper.search_hed_string(
+            search_query=request.search_query,
+            search_in=request.search_in,
+            hed_string=request.hed_string,
+            schema_version=request.schema_version,
+            search_type=request.search_type,
+            case_sensitive=request.case_sensitive,
+            max_results=request.max_results,
+        )
+
+        # Add metadata to response
+        search_result.update(
+            {
+                "request_metadata": {
+                    "search_query": request.search_query,
+                    "search_in": request.search_in,
+                    "search_type": request.search_type,
+                    "schema_version": request.schema_version,
+                    "search_timestamp": datetime.utcnow().isoformat(),
+                    "case_sensitive": request.case_sensitive,
+                    "max_results": request.max_results,
+                }
+            }
+        )
+
+        return search_result
+
+    except SecurityError as e:
+        security_auditor.log_security_event(
+            "hed_search_security_error",
+            {"error": str(e), "tool": "search_hed_string"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(e.error_code, str(e))
+
+    except RateLimitError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.RATE_LIMITED, str(e))
+
+    except TimeoutError as e:
+        return error_handler.format_mcp_error(MCPErrorCode.TIMEOUT_ERROR, str(e))
+
+    except Exception as e:
+        logger.error(f"Unexpected error in search_hed_string: {e}")
+        security_auditor.log_security_event(
+            "hed_search_unexpected_error",
+            {"error": str(e), "tool": "search_hed_string"},
+            "ERROR",
+        )
+        return error_handler.format_mcp_error(MCPErrorCode.INTERNAL_ERROR, str(e))
+
+
+@mcp.tool()
+@with_rate_limiting("extract_hed_from_spreadsheet")
+@with_resource_management("extract_hed_from_spreadsheet")
+@with_security_validation()
+async def extract_hed_from_spreadsheet(
+    spreadsheet_file: str = Field(
+        description="Path to Excel/CSV file containing HED annotations"
+    ),
+    output_path: Optional[str] = Field(
+        default=None, description="Optional output path for JSON sidecar file"
+    ),
+    hed_columns: Optional[str] = Field(
+        default=None,
+        description="Comma-separated list of column names containing HED annotations (auto-detect if empty)",
+    ),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    include_non_hed_columns: bool = Field(
+        default=False, description="Whether to include non-HED column information"
+    ),
+    safe_mode: bool = Field(
+        default=False,
+        description="Enable strict directory access controls. Set to true when processing untrusted files or when enhanced security is needed. When false, allows broader file system access while still preventing path traversal attacks.",
+    ),
+) -> Dict[str, Any]:
+    """
+    Extract HED annotations from a spreadsheet file and create a JSON sidecar.
+
+    This tool automatically detects columns containing HED annotations and extracts
+    them into a BIDS-compatible JSON sidecar format. Useful for converting existing
+    HED annotations from Excel/CSV files to the proper JSON sidecar format.
+    """
+    try:
+        from pathlib import Path
+        from ..utils.validation_models import (
+            HedSidecarExtractionRequest,
+            validate_request_model,
+        )
+
+        # Parse HED columns list
+        hed_columns_list = None
+        if hed_columns:
+            hed_columns_list = [col.strip() for col in hed_columns.split(",")]
+
+        # Create request model for validation
+        request_data = HedSidecarExtractionRequest(
+            spreadsheet_file=spreadsheet_file,
+            output_path=output_path,
+            hed_columns=hed_columns,
+            schema_version=schema_version,
+            include_non_hed_columns=include_non_hed_columns,
+            safe_mode=safe_mode,
+        )
+
+        # Validate request
+        validation_result = validate_request_model(request_data)
+        if not validation_result.is_valid:
+            return error_handler.format_mcp_error(
+                MCPErrorCode.INVALID_REQUEST, validation_result.error_message
+            )
+
+        # Initialize HED wrapper
+        wrapper = HedWrapper()
+
+        # Extract HED annotations
+        extraction_result = await wrapper.extract_sidecar_from_spreadsheet(
+            spreadsheet_file=Path(spreadsheet_file),
+            output_path=Path(output_path) if output_path else None,
+            hed_columns=hed_columns_list,
+            include_non_hed_columns=include_non_hed_columns,
+            schema_version=schema_version,
+        )
+
+        return extraction_result
+
+    except FileNotFoundError as e:
+        return error_handler.format_mcp_error(
+            MCPErrorCode.INVALID_REQUEST, f"Spreadsheet file not found: {str(e)}"
+        )
+    except PermissionError as e:
+        return error_handler.format_mcp_error(
+            MCPErrorCode.INVALID_REQUEST, f"Permission denied: {str(e)}"
+        )
+    except Exception as e:
+        return error_handler.format_mcp_error(MCPErrorCode.INTERNAL_ERROR, str(e))
+
+
+@mcp.tool()
+@with_rate_limiting("merge_hed_to_spreadsheet")
+@with_resource_management("merge_hed_to_spreadsheet")
+@with_security_validation()
+async def merge_hed_to_spreadsheet(
+    spreadsheet_file: str = Field(
+        description="Path to original Excel/CSV spreadsheet file"
+    ),
+    sidecar_file: str = Field(
+        description="Path to JSON sidecar file with HED annotations"
+    ),
+    output_path: Optional[str] = Field(
+        default=None, description="Optional output path for merged spreadsheet file"
+    ),
+    merge_mode: str = Field(
+        default="add_columns",
+        description="Merge mode: 'add_columns', 'replace_existing', or 'update_existing'",
+    ),
+    schema_version: str = Field(default="8.3.0", description="HED schema version"),
+    safe_mode: bool = Field(
+        default=False,
+        description="Enable strict directory access controls. Set to true when processing untrusted files or when enhanced security is needed. When false, allows broader file system access while still preventing path traversal attacks.",
+    ),
+) -> Dict[str, Any]:
+    """
+    Merge HED annotations from a JSON sidecar back into a spreadsheet file.
+
+    This tool takes HED annotations from a JSON sidecar file and merges them back
+    into the original spreadsheet format, creating new columns with the HED annotations.
+    Useful for creating annotated datasets or sharing HED annotations in spreadsheet format.
+    """
+    try:
+        from pathlib import Path
+        from ..utils.validation_models import (
+            HedSidecarMergeRequest,
+            validate_request_model,
+        )
+
+        # Create request model for validation
+        request_data = HedSidecarMergeRequest(
+            spreadsheet_file=spreadsheet_file,
+            sidecar_file=sidecar_file,
+            output_path=output_path,
+            merge_mode=merge_mode,
+            schema_version=schema_version,
+            safe_mode=safe_mode,
+        )
+
+        # Validate request
+        validation_result = validate_request_model(request_data)
+        if not validation_result.is_valid:
+            return error_handler.format_mcp_error(
+                MCPErrorCode.INVALID_REQUEST, validation_result.error_message
+            )
+
+        # Initialize HED wrapper
+        wrapper = HedWrapper()
+
+        # Merge HED annotations
+        merge_result = await wrapper.merge_sidecar_to_spreadsheet(
+            spreadsheet_file=Path(spreadsheet_file),
+            sidecar_file=Path(sidecar_file),
+            output_path=Path(output_path) if output_path else None,
+            merge_mode=merge_mode,
+            schema_version=schema_version,
+        )
+
+        return merge_result
+
+    except FileNotFoundError as e:
+        return error_handler.format_mcp_error(
+            MCPErrorCode.INVALID_REQUEST, f"File not found: {str(e)}"
+        )
+    except PermissionError as e:
+        return error_handler.format_mcp_error(
+            MCPErrorCode.INVALID_REQUEST, f"Permission denied: {str(e)}"
+        )
+    except Exception as e:
+        return error_handler.format_mcp_error(MCPErrorCode.INTERNAL_ERROR, str(e))
 
 
 if __name__ == "__main__":

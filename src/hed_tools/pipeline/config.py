@@ -139,7 +139,7 @@ class PipelineConfig:
     stage_configs: Dict[str, StageConfig] = field(default_factory=dict)
 
     # HED-specific settings
-    default_hed_version: str = "8.3.0"
+    default_hed_version: str = "8.4.0"
     hed_library_path: Optional[str] = None
 
     # File handling

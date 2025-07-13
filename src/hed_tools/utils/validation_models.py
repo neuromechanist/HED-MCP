@@ -154,6 +154,156 @@ class HedFileValidationRequest(BaseModel):
         extra = "forbid"
 
 
+class HedEventsValidationRequest(BaseModel):
+    """Validation model for HED events with sidecar validation requests."""
+
+    events_file: str = Field(
+        ..., max_length=500, description="Path to BIDS events file (TSV)"
+    )
+    sidecar_file: str = Field(
+        ..., max_length=500, description="Path to JSON sidecar file"
+    )
+    schema_version: str = Field(
+        default="8.3.0", description="HED schema version to use for validation"
+    )
+    check_for_warnings: bool = Field(
+        default=True, description="Whether to check for validation warnings"
+    )
+
+    @validator("events_file")
+    def validate_events_file(cls, v):
+        """Validate events file path and type."""
+        v = SecurePathValidator.validate_file_path(v, "events_file")
+        return SecureFileTypeValidator.validate_file_extension(v, "events")
+
+    @validator("sidecar_file")
+    def validate_sidecar_file(cls, v):
+        """Validate sidecar file path and type."""
+        v = SecurePathValidator.validate_file_path(v, "sidecar_file")
+        return SecureFileTypeValidator.validate_file_extension(v, "sidecar")
+
+    @validator("schema_version")
+    def validate_schema_version(cls, v):
+        """Validate schema version format."""
+        return HedVersionValidator.validate_version(v)
+
+    class Config:
+        extra = "forbid"
+
+
+class HedSidecarValidationRequest(BaseModel):
+    """Validation model for HED sidecar JSON validation requests."""
+
+    sidecar_file: str = Field(
+        ..., max_length=500, description="Path to JSON sidecar file"
+    )
+    schema_version: str = Field(
+        default="8.3.0", description="HED schema version to use for validation"
+    )
+    check_for_warnings: bool = Field(
+        default=True, description="Whether to check for validation warnings"
+    )
+
+    @validator("sidecar_file")
+    def validate_sidecar_file(cls, v):
+        """Validate sidecar file path and type."""
+        v = SecurePathValidator.validate_file_path(v, "sidecar_file")
+        return SecureFileTypeValidator.validate_file_extension(v, "sidecar")
+
+    @validator("schema_version")
+    def validate_schema_version(cls, v):
+        """Validate schema version format."""
+        return HedVersionValidator.validate_version(v)
+
+    class Config:
+        extra = "forbid"
+
+
+class HedQualityCheckRequest(BaseModel):
+    """Validation model for HED quality checking requests."""
+
+    file_path: str = Field(
+        ..., max_length=500, description="Path to HED file to check quality"
+    )
+    file_type: str = Field(
+        default="auto",
+        pattern="^(auto|sidecar|events|string)$",
+        description="Type of file: 'sidecar', 'events', 'string', or 'auto' to detect",
+    )
+    schema_version: str = Field(
+        default="8.3.0", description="HED schema version to use for validation"
+    )
+    check_level: str = Field(
+        default="comprehensive",
+        pattern="^(basic|thorough|comprehensive)$",
+        description="Quality check level: 'basic', 'thorough', 'comprehensive'",
+    )
+
+    @validator("file_path")
+    def validate_file_path(cls, v):
+        """Validate and sanitize file path."""
+        return SecurePathValidator.validate_file_path(v, "file_path")
+
+    @validator("schema_version")
+    def validate_schema_version(cls, v):
+        """Validate schema version format."""
+        return HedVersionValidator.validate_version(v)
+
+    class Config:
+        extra = "forbid"
+
+
+class HedSearchRequest(BaseModel):
+    """Validation model for HED search requests."""
+
+    search_query: str = Field(
+        ..., min_length=1, max_length=200, description="Text to search for"
+    )
+    search_in: str = Field(
+        default="schema",
+        pattern="^(schema|string|both)$",
+        description="Where to search: 'schema', 'string', or 'both'",
+    )
+    hed_string: Optional[str] = Field(
+        default=None,
+        max_length=10000,
+        description="HED string to search in (required if search_in includes 'string')",
+    )
+    schema_version: str = Field(
+        default="8.3.0", description="HED schema version to use for search"
+    )
+    search_type: str = Field(
+        default="contains",
+        pattern="^(contains|exact|startswith|regex)$",
+        description="Type of search: 'contains', 'exact', 'startswith', 'regex'",
+    )
+    case_sensitive: bool = Field(
+        default=False, description="Whether search should be case sensitive"
+    )
+    max_results: int = Field(
+        default=50,
+        ge=1,
+        le=200,
+        description="Maximum number of results to return (1-200)",
+    )
+
+    @validator("hed_string")
+    def validate_hed_string_if_needed(cls, v, values):
+        """Ensure hed_string is provided when searching in strings."""
+        search_in = values.get("search_in", "schema")
+        if search_in in ["string", "both"] and not v:
+            raise ValueError("hed_string is required when search_in includes 'string'")
+        return v
+
+    @validator("schema_version")
+    def validate_schema_version(cls, v):
+        """Validate schema version format."""
+        return HedVersionValidator.validate_version(v)
+
+    class Config:
+        extra = "forbid"
+
+
 class HedSidecarGenerationRequest(BaseModel):
     """Validation model for HED sidecar generation requests."""
 
@@ -385,6 +535,113 @@ class BatchValidationRequest(BaseModel):
         extra = "forbid"
 
 
+class HedSidecarExtractionRequest(BaseModel):
+    """Validation model for HED sidecar extraction requests."""
+
+    spreadsheet_file: str = Field(
+        ..., max_length=500, description="Path to Excel/CSV file with HED annotations"
+    )
+    output_path: Optional[str] = Field(
+        default=None,
+        max_length=500,
+        description="Optional output path for JSON sidecar",
+    )
+    hed_columns: Optional[str] = Field(
+        default=None,
+        max_length=1000,
+        description="Comma-separated list of columns containing HED annotations (auto-detect if empty)",
+    )
+    include_non_hed_columns: bool = Field(
+        default=False,
+        description="Whether to include non-HED metadata in sidecar",
+    )
+    schema_version: str = Field(
+        default="8.3.0", description="HED schema version for validation"
+    )
+    safe_mode: bool = Field(
+        default=False,
+        description="Enable strict directory access controls",
+    )
+
+    @validator("spreadsheet_file")
+    def validate_spreadsheet_file(cls, v):
+        """Validate spreadsheet file path and type."""
+        v = SecurePathValidator.validate_file_path(v, "spreadsheet_file")
+        return SecureFileTypeValidator.validate_file_extension(v, "spreadsheet")
+
+    @validator("output_path")
+    def validate_output_path(cls, v):
+        """Validate output path."""
+        if v is not None:
+            v = SecurePathValidator.validate_output_path(v)
+        return v
+
+    @validator("schema_version")
+    def validate_schema_version(cls, v):
+        """Validate schema version format."""
+        return HedVersionValidator.validate_version(v)
+
+    class Config:
+        extra = "forbid"
+
+
+class HedSidecarMergeRequest(BaseModel):
+    """Validation model for HED sidecar merge requests."""
+
+    spreadsheet_file: str = Field(
+        ..., max_length=500, description="Path to Excel/CSV file"
+    )
+    sidecar_file: str = Field(
+        ...,
+        max_length=500,
+        description="Path to JSON sidecar file with HED annotations",
+    )
+    output_path: Optional[str] = Field(
+        default=None,
+        max_length=500,
+        description="Optional output path for merged spreadsheet",
+    )
+    merge_mode: str = Field(
+        default="add_columns",
+        pattern="^(add_columns|replace_existing|update_existing)$",
+        description="How to handle merging: 'add_columns', 'replace_existing', 'update_existing'",
+    )
+    schema_version: str = Field(
+        default="8.3.0", description="HED schema version for validation"
+    )
+    safe_mode: bool = Field(
+        default=False,
+        description="Enable strict directory access controls",
+    )
+
+    @validator("spreadsheet_file")
+    def validate_spreadsheet_file(cls, v):
+        """Validate spreadsheet file path and type."""
+        v = SecurePathValidator.validate_file_path(v, "spreadsheet_file")
+        return SecureFileTypeValidator.validate_file_extension(v, "spreadsheet")
+
+    @validator("sidecar_file")
+    def validate_sidecar_file(cls, v):
+        """Validate sidecar file path and type."""
+        v = SecurePathValidator.validate_file_path(v, "sidecar_file")
+        return SecureFileTypeValidator.validate_file_extension(v, "sidecar")
+
+    @validator("output_path")
+    def validate_output_path(cls, v):
+        """Validate output path."""
+        if v is not None:
+            v = SecurePathValidator.validate_output_path(v)
+        return v
+
+    @validator("schema_version")
+    def validate_schema_version(cls, v):
+        """Validate schema version format."""
+        return HedVersionValidator.validate_version(v)
+
+    class Config:
+        extra = "forbid"
+
+
 # Request validation helper functions
 def validate_request_model(
     model_class: type, request_data: Dict[str, Any]
@@ -433,6 +690,10 @@ def get_validation_model(tool_name: str) -> Optional[type]:
         "get_server_info": ServerInfoRequest,
         "validate_spreadsheet": SpreadsheetValidationRequest,
         "batch_validate": BatchValidationRequest,
+        "validate_hed_events": HedEventsValidationRequest,
+        "validate_hed_sidecar": HedSidecarValidationRequest,
+        "extract_hed_sidecar": HedSidecarExtractionRequest,
+        "merge_hed_sidecar": HedSidecarMergeRequest,
     }
 
     return model_mapping.get(tool_name)

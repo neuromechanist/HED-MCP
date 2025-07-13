@@ -178,7 +178,7 @@ class SidecarPipeline:
                 stage_start_time = time.time()
 
                 self.logger.info(
-                    f"Executing stage {i+1}/{len(self.stages)}: {stage.name}"
+                    f"Executing stage {i + 1}/{len(self.stages)}: {stage.name}"
                 )
 
                 # Create stage input

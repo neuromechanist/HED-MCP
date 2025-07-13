@@ -13,7 +13,7 @@ import pandas as pd
 class SchemaConfig(BaseModel):
     """Configuration for HED schema handling."""
 
-    version: str = Field(default="8.3.0", description="HED schema version to use")
+    version: str = Field(default="8.4.0", description="HED schema version to use")
     custom_path: Optional[Path] = Field(
         default=None, description="Path to custom schema file"
     )
@@ -25,7 +25,7 @@ class SchemaConfig(BaseModel):
         default=True, description="Automatically update schema cache"
     )
     fallback_versions: List[str] = Field(
-        default_factory=lambda: ["8.3.0", "8.2.0", "8.1.0"],
+        default_factory=lambda: ["8.4.0", "8.3.0", "8.2.0", "8.1.0"],
         description="Fallback versions if primary fails",
     )
 
@@ -319,4 +319,37 @@ class BatchProcessingConfig(BaseModel):
         """Ensure reasonable chunk size."""
         if v <= 0 or v > 100000:
             raise ValueError("chunk_size must be between 1 and 100000")
+        return v
+
+
+class HedQualityCheckRequest(BaseModel):
+    """Request model for HED quality checking operations."""
+
+    file_path: str = Field(description="Path to HED file to check quality")
+    file_type: str = Field(
+        default="auto",
+        description="Type of file: 'sidecar', 'events', 'string', or 'auto' to detect",
+    )
+    schema_version: str = Field(default="8.4.0", description="HED schema version")
+    check_level: str = Field(
+        default="comprehensive",
+        description="Quality check level: 'basic', 'thorough', 'comprehensive'",
+    )
+
+    @field_validator("file_type")
+    @classmethod
+    def validate_file_type(cls, v):
+        """Validate file type is supported."""
+        valid_types = ["auto", "sidecar", "events", "string"]
+        if v not in valid_types:
+            raise ValueError(f"file_type must be one of: {valid_types}")
+        return v
+
+    @field_validator("check_level")
+    @classmethod
+    def validate_check_level(cls, v):
+        """Validate check level is supported."""
+        valid_levels = ["basic", "thorough", "comprehensive"]
+        if v not in valid_levels:
+            raise ValueError(f"check_level must be one of: {valid_levels}")
         return v

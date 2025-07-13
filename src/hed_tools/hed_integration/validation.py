@@ -761,8 +761,9 @@ async def create_hed_validator(schema_version: Optional[str] = None) -> HEDValid
         Configured HEDValidator instance
     """
     schema_handler = SchemaHandler()
-    if schema_version:
-        await schema_handler.load_schema(schema_version)
+    if schema_version is None:
+        schema_version = "8.4.0"
+    await schema_handler.load_schema(schema_version)
 
     return HEDValidator(schema_handler)
 
@@ -780,8 +781,9 @@ async def create_sidecar_generator(
         Configured SidecarGenerator instance
     """
     schema_handler = SchemaHandler()
-    if schema_version:
-        await schema_handler.load_schema(schema_version)
+    if schema_version is None:
+        schema_version = "8.4.0"
+    await schema_handler.load_schema(schema_version)
 
     # Create TabularSummary wrapper if config provided
     tabular_wrapper = None

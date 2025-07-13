@@ -30,6 +30,7 @@ tasks.json
 tasks/
 .scripts/
 plan.md
+plan_archived*
 
 # Python specific
 __pycache__/

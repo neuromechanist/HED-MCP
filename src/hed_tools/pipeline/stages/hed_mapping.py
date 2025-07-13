@@ -60,7 +60,7 @@ class HEDMappingStage(PipelineStage):
         super().__init__("hed_mapping", config)
 
         # Configuration with defaults
-        self.hed_version = self.get_config_value("hed_version", "8.3.0")
+        self.hed_version = self.get_config_value("hed_version", "8.4.0")
         self.validation_level = self.get_config_value("validation_level", "strict")
         self.auto_completion = self.get_config_value("auto_completion", True)
         self.min_confidence = self.get_config_value("min_confidence", 0.6)
