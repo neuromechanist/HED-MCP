@@ -1929,9 +1929,9 @@ HED Validation Rules and Guidelines (Current Standards)
 • Text values in quotes for special characters: "Label/stimulus with spaces"
 
 ### Placeholder Support
-• Curly braces for value placeholders: "Duration/{Duration}"
+• Curly braces for value placeholders: "Duration/{Duration} s"
   This places the value of the Duration column in the Duration after the slash for each row.
-• Hash symbol (#) for custom extensions: "Custom-tag/#my-extension"
+
 
 ## 2. SCHEMA COMPLIANCE RULES
 
