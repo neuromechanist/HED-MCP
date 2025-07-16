@@ -327,7 +327,11 @@ async def validate_hed_file(
     ),
     safe_mode: bool = Field(
         default=False,
-        description="Enable strict directory access controls. Set to true when processing untrusted files or when enhanced security is needed. When false, allows broader file system access while still preventing path traversal attacks.",
+        description=(
+            "Enable strict directory access controls. Set to true when processing "
+            "untrusted files or when enhanced security is needed. When false, allows "
+            "broader file system access while still preventing path traversal attacks."
+        ),
     ),
 ) -> Dict[str, Any]:
     """
@@ -695,7 +699,11 @@ async def convert_sidecar_to_short(
     ),
     safe_mode: bool = Field(
         default=False,
-        description="Enable strict directory access controls. Set to true when processing untrusted files or when enhanced security is needed. When false, allows broader file system access while still preventing path traversal attacks.",
+        description=(
+            "Enable strict directory access controls. Set to true when processing "
+            "untrusted files or when enhanced security is needed. When false, allows "
+            "broader file system access while still preventing path traversal attacks."
+        ),
     ),
 ) -> Dict[str, Any]:
     """
@@ -813,7 +821,11 @@ async def convert_sidecar_to_long(
     ),
     safe_mode: bool = Field(
         default=False,
-        description="Enable strict directory access controls. Set to true when processing untrusted files or when enhanced security is needed. When false, allows broader file system access while still preventing path traversal attacks.",
+        description=(
+            "Enable strict directory access controls. Set to true when processing "
+            "untrusted files or when enhanced security is needed. When false, allows "
+            "broader file system access while still preventing path traversal attacks."
+        ),
     ),
 ) -> Dict[str, Any]:
     """
@@ -939,7 +951,11 @@ async def generate_hed_sidecar(
     ),
     safe_mode: bool = Field(
         default=False,
-        description="Enable strict directory access controls. Set to true when processing untrusted files or when enhanced security is needed. When false, allows broader file system access while still preventing path traversal attacks.",
+        description=(
+            "Enable strict directory access controls. Set to true when processing "
+            "untrusted files or when enhanced security is needed. When false, allows "
+            "broader file system access while still preventing path traversal attacks."
+        ),
     ),
     ctx: Optional[Context] = None,
 ) -> str:
@@ -1913,7 +1929,8 @@ HED Validation Rules and Guidelines (Current Standards)
 • Text values in quotes for special characters: "Label/stimulus with spaces"
 
 ### Placeholder Support
-• Curly braces for value placeholders: "Duration/{Duration}" This places the value of the Duration column in the Duration after the slash for each row.
+• Curly braces for value placeholders: "Duration/{Duration}"
+  This places the value of the Duration column in the Duration after the slash for each row.
 • Hash symbol (#) for custom extensions: "Custom-tag/#my-extension"
 
 ## 2. SCHEMA COMPLIANCE RULES
@@ -2006,7 +2023,8 @@ For example, Visual-presentation means Property/Sensory-property/Sensory-present
 ### Common Patterns
 • Stimulus presentation: "(Sensory-event/Visual, Duration/2 s, Event/Category)"
 • Response events: "(Participant-response, Event/Category, Duration/1 s)"
-• Experimental conditions: "(Experimental-stimulus)" This is equivalent to "(Task-property/Task-event-role/Experimental-stimulus)".
+• Experimental conditions: "(Experimental-stimulus)"
+  This is equivalent to "(Task-property/Task-event-role/Experimental-stimulus)".
 
 ### BIDS Best Practices
 • Use sidecar files for value mappings
@@ -2030,7 +2048,9 @@ For example, Visual-presentation means Property/Sensory-property/Sensory-present
             if available_schemas:
                 rules += "\n### Available Schema Versions\n"
                 for schema_info in available_schemas[:5]:  # Limit to 5 most recent
-                    rules += f"• {schema_info.get('version', 'Unknown')}: {schema_info.get('description', 'No description')}\n"
+                    version = schema_info.get("version", "Unknown")
+                    description = schema_info.get("description", "No description")
+                    rules += f"• {version}: {description}\n"
         except Exception as e:
             logger.debug(f"Could not retrieve schema information: {e}")
 
@@ -2089,7 +2109,7 @@ HED 8.3+ supports and RECOMMENDS using short-form tags:
 "Sensory-event, Experimental-stimulus, (Photograph, Face-image)"
 
 ### Visual Attention Cue
-"Sensory-event, Experimental-stimulus, (Center, Duration/200 ms)"
+"Sensory-event, Experimental-stimulus, (Position, Cue)"
 
 ## 2. AUDITORY EXPERIMENTS
 
@@ -2102,7 +2122,7 @@ HED 8.3+ supports and RECOMMENDS using short-form tags:
 ## 3. MOTOR RESPONSES
 
 ### Button Press Response
-"Agent-action, Human-agent, Press, (Experiment-participant, Response-time/350 ms)"
+"Agent-action, Human-agent, Press, (Experiment-participant)"
 
 ### Correct Response
 "Agent-action, Human-agent, (Experiment-participant, Correct, Positive)"
@@ -2113,7 +2133,7 @@ HED 8.3+ supports and RECOMMENDS using short-form tags:
 ## 4. TASK STRUCTURE
 
 ### Trial Onset
-"Experiment-structure, (Onset, Trial-start)"
+"Experiment-structure, Experimental-trial"
 
 ### Block Transition
 "Experiment-structure, (Transition, Block-change)"
@@ -2124,13 +2144,13 @@ HED 8.3+ supports and RECOMMENDS using short-form tags:
 ## 5. COGNITIVE PROCESSES
 
 ### Working Memory Task
-"Agent-action, Human-agent, (Experiment-participant, Cognitive, N-back-2)"
+"Agent-action, Human-agent, (Experiment-participant, Task-activity, Alert)"
 
 ### Decision Making
-"Agent-action, Human-agent, (Experiment-participant, Cognitive, Binary-choice)"
+"Agent-action, Human-agent, (Experiment-participant, Task-activity, Binary-choice)"
 
 ### Attention Focus
-"Agent-action, Human-agent, (Experiment-participant, Cognitive, Visual-target)"
+"Agent-action, Human-agent, (Experiment-participant, Focused-attention, Target)"
 
 ## 6. EXPERIMENTAL CONDITIONS
 
@@ -2146,10 +2166,10 @@ HED 8.3+ supports and RECOMMENDS using short-form tags:
 ## 7. PHYSIOLOGICAL EVENTS
 
 ### Eye Blink Artifact
-"Data-feature, (EEG, Eye-movement-artifact, Duration/150 ms)"
+"Data-feature, (EEG-recorder, Eye-movement-artifact)"
 
 ### Muscle Artifact
-"Data-feature, (EEG, Muscle-artifact, Facial-muscle)"
+"Data-feature, (EEG-recorder, Muscle-artifact, Facial-muscle)"
 
 ## 8. SIDECAR JSON EXAMPLES
 
@@ -2170,7 +2190,7 @@ HED 8.3+ supports and RECOMMENDS using short-form tags:
 ```json
 {
   "reaction_time": {
-    "HED": "Agent-action, Human-agent, (Experiment-participant, Response-time/# ms)"
+    "HED": "Agent-action, Human-agent, (Experiment-participant, Participant-response)"
   }
 }
 ```
@@ -2195,7 +2215,7 @@ HED 8.3+ supports and RECOMMENDS using short-form tags:
 
 ### Time-locked Events
 - Always include Duration when event has measurable duration
-- Use onset time for precise temporal alignment
+- Use Onset for marking event beginnings
 - Add temporal context (before/after other events)
 
 ### Multi-modal Experiments
