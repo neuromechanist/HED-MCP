@@ -66,7 +66,6 @@ logger = logging.getLogger(__name__)
 # Import components with graceful degradation
 try:
     from hed_tools.hed_integration.hed_wrapper import HEDWrapper
-    from hed_tools.tools.column_analyzer import ColumnAnalyzer
     from hed_tools.hed_integration.validation import HEDValidator
     from hed_tools.hed_integration.schema import SchemaHandler, SchemaManagerFacade
 
@@ -75,7 +74,6 @@ try:
 except ImportError as e:
     warnings.warn(f"Could not import HED components: {e}")
     HEDWrapper = None
-    ColumnAnalyzer = None
     HEDValidator = None
     SchemaHandler = None
     SchemaManagerFacade = None
