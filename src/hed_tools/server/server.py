@@ -2106,7 +2106,7 @@ HED 8.3+ supports and RECOMMENDS using short-form tags:
 "Sensory-event, Experimental-stimulus, (Red, Rectangle)"
 
 ### Face Perception Task
-"Sensory-event, Experimental-stimulus, (Photograph, Face-image)"
+"Sensory-event, Experimental-stimulus, (Photograph, Face)"
 
 ### Visual Attention Cue
 "Sensory-event, Experimental-stimulus, (Position, Cue)"
@@ -2117,7 +2117,7 @@ HED 8.3+ supports and RECOMMENDS using short-form tags:
 "Sensory-event, Experimental-stimulus, (Sound-volume/60 dB, Frequency/1000 Hz)"
 
 ### Speech Stimulus
-"Sensory-event, Experimental-stimulus, (Speech, Word-stimulus)"
+"Sensory-event, Experimental-stimulus, (Word)"
 
 ## 3. MOTOR RESPONSES
 
@@ -2128,7 +2128,7 @@ HED 8.3+ supports and RECOMMENDS using short-form tags:
 "Agent-action, Human-agent, (Experiment-participant, Correct, Positive)"
 
 ### Error Response
-"Agent-action, Human-agent, (Experiment-participant, Incorrect, Negative)"
+"Agent-action, Human-agent, (Experiment-participant, Incorrect-action, Negative)"
 
 ## 4. TASK STRUCTURE
 
@@ -2136,10 +2136,10 @@ HED 8.3+ supports and RECOMMENDS using short-form tags:
 "Experiment-structure, Experimental-trial"
 
 ### Block Transition
-"Experiment-structure, (Transition, Block-change)"
+"Experiment-structure, (Time-block, Label/Transition)"
 
 ### Rest Period
-"Experiment-structure, (Offset, Rest)"
+"Experiment-structure, (Resting)"
 
 ## 5. COGNITIVE PROCESSES
 
@@ -2147,7 +2147,7 @@ HED 8.3+ supports and RECOMMENDS using short-form tags:
 "Agent-action, Human-agent, (Experiment-participant, Task-activity, Alert)"
 
 ### Decision Making
-"Agent-action, Human-agent, (Experiment-participant, Task-activity, Binary-choice)"
+"Agent-action, Human-agent, (Experiment-participant, Task-activity)"
 
 ### Attention Focus
 "Agent-action, Human-agent, (Experiment-participant, Focused-attention, Target)"
@@ -2155,13 +2155,13 @@ HED 8.3+ supports and RECOMMENDS using short-form tags:
 ## 6. EXPERIMENTAL CONDITIONS
 
 ### Congruent Condition
-"Experiment-structure, Experimental-condition, (Congruent, Flanker-congruent)"
+"Experiment-structure, Condition-variable, (Congruent)"
 
 ### Incongruent Condition
-"Experiment-structure, Experimental-condition, (Incongruent, Flanker-incongruent)"
+"Experiment-structure, Condition-variable, (Incongruent)"
 
 ### High Load Condition
-"Experiment-structure, Experimental-condition, (High-demand, Dual-task)"
+"Experiment-structure, Condition-variable, (Task-attentional-demand)"
 
 ## 7. PHYSIOLOGICAL EVENTS
 
@@ -2169,7 +2169,7 @@ HED 8.3+ supports and RECOMMENDS using short-form tags:
 "Data-feature, (EEG-recorder, Eye-movement-artifact)"
 
 ### Muscle Artifact
-"Data-feature, (EEG-recorder, Muscle-artifact, Facial-muscle)"
+"Data-feature, (EEG-recorder, EMG-artifact)"
 
 ## 8. SIDECAR JSON EXAMPLES
 
@@ -2180,11 +2180,12 @@ HED 8.3+ supports and RECOMMENDS using short-form tags:
     "HED": {
       "face": "Sensory-event, Experimental-stimulus, Photograph",
       "house": "Sensory-event, Experimental-stimulus, Building",
-      "scrambled": "Sensory-event, Experimental-stimulus, (Image, Scrambled)"
+      "scrambled": "Sensory-event, Experimental-stimulus, (Photograph/Scrambled)"
     }
   }
 }
 ```
+# NOTE: There is not Scrambled tag, but we can use the Photograph tag and extend it with the Scrambled tag.
 
 ### Numerical Column with Units
 ```json
