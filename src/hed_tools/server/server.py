@@ -66,7 +66,6 @@ logger = logging.getLogger(__name__)
 # Import components with graceful degradation
 try:
     from hed_tools.hed_integration.hed_wrapper import HEDWrapper
-    from hed_tools.tools.column_analyzer import ColumnAnalyzer
     from hed_tools.hed_integration.validation import HEDValidator
     from hed_tools.hed_integration.schema import SchemaHandler, SchemaManagerFacade
 
@@ -75,7 +74,6 @@ try:
 except ImportError as e:
     warnings.warn(f"Could not import HED components: {e}")
     HEDWrapper = None
-    ColumnAnalyzer = None
     HEDValidator = None
     SchemaHandler = None
     SchemaManagerFacade = None
@@ -944,7 +942,13 @@ async def generate_hed_sidecar(
     ),
     value_columns: str = Field(
         default="",
-        description="Comma-separated list of value columns (auto-detected if empty)",
+        description=(
+            "Comma-separated list of columns containing continuous/numeric values that need "
+            "placeholders (e.g., 'response_time,accuracy,rating'). These are columns with "
+            "measurements, scores, or continuous variables rather than categorical labels. "
+            "You should analyze the data and determine which columns contain continuous values "
+            "vs categorical labels before calling this tool."
+        ),
     ),
     include_validation: bool = Field(
         default=True, description="Include HED validation results in response"
@@ -960,10 +964,16 @@ async def generate_hed_sidecar(
     ctx: Optional[Context] = None,
 ) -> str:
     """
-    Generate a HED sidecar JSON file from an events file using automated column analysis.
+    Generate a HED sidecar JSON file from an events file.
 
-    This tool performs comprehensive column analysis to determine appropriate skip and value
-    columns, then generates a BIDS-compatible HED sidecar template using TabularSummary.
+    This tool generates a BIDS-compatible HED sidecar template using TabularSummary.
+
+    IMPORTANT: Before calling this tool, you should examine the events file to determine:
+    1. Which columns contain continuous/numeric values (response times, ratings, measurements)
+       -> These should be listed in 'value_columns' parameter
+    2. Which columns should be skipped (timing columns like onset, duration are auto-detected)
+
+    Value columns get placeholder annotations, while other columns get categorical annotations.
     """
     if not HED_AVAILABLE:
         return "Error: HED components are not available"
@@ -1013,65 +1023,37 @@ async def generate_hed_sidecar(
         except Exception as e:
             return f"Error reading events file: {str(e)}"
 
-        # 3. Column analysis for automatic skip/value column detection
+        # 3. Parse skip and value columns from parameters
         detected_skip_columns = []
         detected_value_columns = []
 
-        if not skip_columns and not value_columns:
-            # Simple, direct column classification logic
-
-            # Standard BIDS timing columns to skip
-            timing_columns = ["onset", "duration", "sample"]
-            detected_skip_columns = [col for col in timing_columns if col in df.columns]
-
-            # Analyze remaining columns to determine if they should be value columns
-            # (need numeric placeholders) vs categorical columns (default)
-            for col_name in df.columns:
-                if col_name in detected_skip_columns:
-                    continue
-
-                col_data = df[col_name].dropna()
-                if len(col_data) == 0:
-                    continue
-
-                # Check if column should be a value column (needs numeric placeholders)
-                unique_values = col_data.unique()
-                uniqueness_ratio = len(unique_values) / len(col_data)
-                is_numeric = pd.api.types.is_numeric_dtype(col_data)
-
-                # A column should be a value column if:
-                # 1. It's numeric AND
-                # 2. Has high uniqueness (continuous-like data) AND
-                # 3. Has many unique values (not categorical codes)
-                should_be_value_column = (
-                    is_numeric
-                    and uniqueness_ratio > 0.8  # High uniqueness
-                    and len(unique_values) > 20  # Many unique values
-                )
-
-                if should_be_value_column:
-                    detected_value_columns.append(col_name)
-
-                # All other columns become categorical by default in TabularSummary
-
-            if ctx:
-                ctx.info(f"Skip columns: {detected_skip_columns}")
-                ctx.info(f"Value columns (placeholders): {detected_value_columns}")
-                categorical_cols = [
-                    col
-                    for col in df.columns
-                    if col not in detected_skip_columns
-                    and col not in detected_value_columns
-                ]
-                ctx.info(f"Categorical columns: {categorical_cols}")
-        else:
-            # Use provided column lists
+        # Parse provided column lists
+        if skip_columns:
             detected_skip_columns = [
                 col.strip() for col in skip_columns.split(",") if col.strip()
             ]
+        else:
+            # Default BIDS timing columns to skip if not specified
+            timing_columns = ["onset", "duration", "sample"]
+            detected_skip_columns = [col for col in timing_columns if col in df.columns]
+
+        if value_columns:
             detected_value_columns = [
                 col.strip() for col in value_columns.split(",") if col.strip()
             ]
+
+        if ctx:
+            ctx.info(f"Skip columns: {detected_skip_columns}")
+            ctx.info(
+                f"Value columns (continuous/placeholders): {detected_value_columns}"
+            )
+            categorical_cols = [
+                col
+                for col in df.columns
+                if col not in detected_skip_columns
+                and col not in detected_value_columns
+            ]
+            ctx.info(f"Categorical columns: {categorical_cols}")
 
         # Validate that specified columns exist
         missing_skip = [col for col in detected_skip_columns if col not in df.columns]
