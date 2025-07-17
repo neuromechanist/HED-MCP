@@ -18,6 +18,7 @@ try:
     from hed.schema import HedSchema
     from hed.validator import HedValidator
     from hed.errors.exceptions import HedFileError
+    from hed.errors.error_types import ErrorSeverity
 except ImportError:
     # Graceful fallback if hed is not available yet
     TabularSummary = None
@@ -27,6 +28,7 @@ except ImportError:
     HedSchema = None
     HedValidator = None
     HedFileError = Exception
+    ErrorSeverity = None
 
 from .models import (
     HEDWrapperConfig,
@@ -299,14 +301,32 @@ class HEDWrapper:
             warnings = []
 
             for issue in issues:
-                issue_str = str(issue)
-                if "ERROR" in issue_str:
-                    errors.append(issue_str)
-                elif "WARNING" in issue_str:
-                    warnings.append(issue_str)
+                # Check if issue is a dictionary with severity field
+                if (
+                    isinstance(issue, dict)
+                    and "severity" in issue
+                    and ErrorSeverity is not None
+                ):
+                    severity = issue["severity"]
+                    issue_str = issue.get("message", str(issue))
+
+                    if severity == ErrorSeverity.ERROR:  # severity = 1
+                        errors.append(issue_str)
+                    elif severity == ErrorSeverity.WARNING:  # severity = 10
+                        warnings.append(issue_str)
+                    else:
+                        # Default to error for unknown severity codes
+                        errors.append(issue_str)
                 else:
-                    # Default to error for unknown issue types
-                    errors.append(issue_str)
+                    # Fallback to string parsing for older format or non-dict issues
+                    issue_str = str(issue)
+                    if "ERROR" in issue_str:
+                        errors.append(issue_str)
+                    elif "WARNING" in issue_str:
+                        warnings.append(issue_str)
+                    else:
+                        # Default to error for unknown issue types
+                        errors.append(issue_str)
 
             # Only include warnings if requested
             if not check_for_warnings:
@@ -430,14 +450,32 @@ class HEDWrapper:
             warnings = []
 
             for issue in issues:
-                issue_str = str(issue)
-                if "ERROR" in issue_str:
-                    errors.append(issue_str)
-                elif "WARNING" in issue_str:
-                    warnings.append(issue_str)
+                # Check if issue is a dictionary with severity field
+                if (
+                    isinstance(issue, dict)
+                    and "severity" in issue
+                    and ErrorSeverity is not None
+                ):
+                    severity = issue["severity"]
+                    issue_str = issue.get("message", str(issue))
+
+                    if severity == ErrorSeverity.ERROR:  # severity = 1
+                        errors.append(issue_str)
+                    elif severity == ErrorSeverity.WARNING:  # severity = 10
+                        warnings.append(issue_str)
+                    else:
+                        # Default to error for unknown severity codes
+                        errors.append(issue_str)
                 else:
-                    # Default to error for unknown issue types
-                    errors.append(issue_str)
+                    # Fallback to string parsing for older format or non-dict issues
+                    issue_str = str(issue)
+                    if "ERROR" in issue_str:
+                        errors.append(issue_str)
+                    elif "WARNING" in issue_str:
+                        warnings.append(issue_str)
+                    else:
+                        # Default to error for unknown issue types
+                        errors.append(issue_str)
 
             is_valid = len(errors) == 0
 
