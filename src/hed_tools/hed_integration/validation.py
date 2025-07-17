@@ -17,12 +17,14 @@ import pandas as pd
 # Import HED validation components (with graceful fallback)
 try:
     from hed.errors import get_printable_issue_string, HedFileError
+    from hed.errors.error_types import ErrorSeverity
     from hed.validator import HedValidator
     from hed.models.tabular_input import TabularInput
 
     HED_AVAILABLE = True
 except ImportError:
     HED_AVAILABLE = False
+    ErrorSeverity = None
 
     # Stub classes for when HED is not available
     class HedValidator:
@@ -201,9 +203,33 @@ class HEDValidator:
                     executor, tabular_input.validate_file, schema
                 )
 
-            # Categorize issues
-            errors = [issue for issue in issues if issue.get("severity") == "error"]
-            warnings = [issue for issue in issues if issue.get("severity") == "warning"]
+            # Categorize issues by severity code
+            errors = []
+            warnings = []
+
+            for issue in issues:
+                if (
+                    isinstance(issue, dict)
+                    and "severity" in issue
+                    and ErrorSeverity is not None
+                ):
+                    severity = issue["severity"]
+                    if severity == ErrorSeverity.ERROR:  # severity = 1
+                        errors.append(issue)
+                    elif severity == ErrorSeverity.WARNING:  # severity = 10
+                        warnings.append(issue)
+                    else:
+                        # Default unknown severity to error
+                        errors.append(issue)
+                else:
+                    # Fallback to string matching if no severity field
+                    issue_str = str(issue)
+                    if "error" in issue_str.lower():
+                        errors.append(issue)
+                    elif "warning" in issue_str.lower():
+                        warnings.append(issue)
+                    else:
+                        errors.append(issue)
 
             is_valid = len(errors) == 0
 
