@@ -1721,28 +1721,20 @@ class HEDWrapper:
                     )
                     continue
 
-                # Check if this looks like a categorical or continuous column
-                is_categorical = self._is_categorical_column(unique_values)
+                # Default to categorical mapping for all columns
+                # Note: Users should use generate_hed_sidecar with proper value_columns specification
+                # for columns that contain continuous/numeric values needing placeholders
+                hed_mapping = {}
+                for value in unique_values:
+                    if pd.notna(value) and str(value).strip():
+                        # For extraction, we create placeholder HED annotations
+                        # Users should edit these to add proper HED tags
+                        hed_mapping[str(value)] = (
+                            f"# Replace with appropriate HED tags for {value}"
+                        )
 
-                if is_categorical:
-                    # Create categorical mapping
-                    hed_mapping = {}
-                    for value in unique_values:
-                        if pd.notna(value) and str(value).strip():
-                            # For extraction, we create placeholder HED annotations
-                            # Users should edit these to add proper HED tags
-                            hed_mapping[str(value)] = (
-                                f"# Replace with appropriate HED tags for {value}"
-                            )
-
-                    if hed_mapping:
-                        sidecar_data[column] = {"HED": hed_mapping}
-                        extraction_result["extracted_columns"].append(column)
-                else:
-                    # Create value placeholder for continuous column
-                    sidecar_data[column] = {
-                        "HED": "# Replace with appropriate HED tags using # for value"
-                    }
+                if hed_mapping:
+                    sidecar_data[column] = {"HED": hed_mapping}
                     extraction_result["extracted_columns"].append(column)
 
             # Include non-HED columns if requested
@@ -2019,25 +2011,6 @@ class HEDWrapper:
                         break
 
         return hed_columns
-
-    def _is_categorical_column(self, unique_values) -> bool:
-        """Determine if a column contains categorical data."""
-        # If there are relatively few unique values and they're mostly strings
-        # it's likely categorical
-        if len(unique_values) <= 20:
-            return True
-
-        # Check if values are mostly numeric
-        numeric_count = 0
-        for value in unique_values[:10]:  # Sample first 10
-            try:
-                float(value)
-                numeric_count += 1
-            except (ValueError, TypeError):
-                pass
-
-        # If less than half are numeric, treat as categorical
-        return numeric_count < len(unique_values[:10]) / 2
 
     def _generate_extraction_summary(self, result: Dict[str, Any]) -> str:
         """Generate a human-readable extraction summary."""
