@@ -1,16 +1,10 @@
-"""Core analysis and preprocessing tools for HED."""
+"""HED Tools - Minimal module.
 
-from .column_analyzer import (
-    ColumnAnalyzer,
-    BIDSColumnAnalyzer,
-    analyze_columns,
-    create_column_analyzer,
-)
+Note: Individual tool modules have been removed as they were not used by the main server.py.
+The core functionality is now provided directly through the MCP server in server.py.
+"""
 
-__all__ = [
-    # Column analysis
-    "ColumnAnalyzer",
-    "BIDSColumnAnalyzer",
-    "analyze_columns",
-    "create_column_analyzer",
-]
+__version__ = "0.1.0"
+
+# This module is now minimal - all functionality moved to server.py
+__all__ = []
