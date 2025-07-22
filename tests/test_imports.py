@@ -1,181 +1,89 @@
-"""Test module imports and basic instantiation.
+"""Test module for HED tools import functionality.
 
-This test module verifies that all components of the HED Tools Integration
-package can be imported and instantiated without errors.
+This module tests that the core functionality of the HED tools package
+can be imported correctly after the major code cleanup.
 """
 
-import pytest
 import sys
-from pathlib import Path
-
-# Add src to path for testing
-sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
+import pytest
 
 
 def test_package_import():
     """Test that the main package can be imported."""
     import hed_tools
 
-    assert hed_tools.__version__ == "0.1.0"
-    assert hasattr(hed_tools, "__all__")
+    assert hasattr(hed_tools, "__version__")
+    info = hed_tools.get_package_info()
+    assert isinstance(info, dict)
+    assert "name" in info
+    assert "version" in info
 
 
-def test_core_imports():
-    """Test that all core modules can be imported."""
-    from hed_tools import HEDServer, HEDWrapper, BIDSColumnAnalyzer, FileHandler
+def test_server_main_import():
+    """Test that the server main function can be imported."""
+    from hed_tools import server_main
 
-    # Basic import verification
-    assert HEDServer is not None
-    assert HEDWrapper is not None
-    assert BIDSColumnAnalyzer is not None
-    assert FileHandler is not None
+    assert callable(server_main)
 
 
-def test_factory_functions():
-    """Test that factory functions can be imported."""
-    from hed_tools import (
-        create_server,
-        create_hed_wrapper,
-        create_column_analyzer,
-        create_file_handler,
-    )
+def test_hedwrapper_import():
+    """Test that HEDWrapper can be imported."""
+    from hed_tools import HEDWrapper
+    from hed_tools.hed_integration.hed_wrapper import HEDWrapper as DirectHEDWrapper
 
-    assert callable(create_server)
-    assert callable(create_hed_wrapper)
-    assert callable(create_column_analyzer)
-    assert callable(create_file_handler)
-
-
-def test_basic_instantiation():
-    """Test basic class instantiation without errors."""
-    from hed_tools import HEDServer, HEDWrapper, BIDSColumnAnalyzer, FileHandler
+    # Both should be the same class
+    assert HEDWrapper is DirectHEDWrapper
 
     # Test instantiation
-    server = HEDServer()
     wrapper = HEDWrapper()
-    analyzer = BIDSColumnAnalyzer()
-    handler = FileHandler()
-
-    assert isinstance(server, HEDServer)
-    assert isinstance(wrapper, HEDWrapper)
-    assert isinstance(analyzer, BIDSColumnAnalyzer)
-    assert isinstance(handler, FileHandler)
+    assert hasattr(wrapper, "initialize")
+    assert hasattr(wrapper, "validate_hed_string")
 
 
-def test_convenience_functions():
-    """Test package-level convenience functions."""
-    import hed_tools
+def test_core_integration_modules():
+    """Test that core hed_integration modules can be imported."""
+    from hed_tools.hed_integration.hed_wrapper import HEDWrapper
+    from hed_tools.hed_integration.validation import HEDValidator
+    from hed_tools.hed_integration.schema import SchemaHandler
 
-    # Test get_package_info
-    info = hed_tools.get_package_info()
-    assert isinstance(info, dict)
-    assert "name" in info
-    assert "version" in info
-    assert "components" in info
-    assert "dependencies" in info
+    # Test basic instantiation
+    wrapper = HEDWrapper()
+    assert wrapper is not None
 
-    # Test validate_installation
-    validation = hed_tools.validate_installation()
-    assert isinstance(validation, dict)
-    assert "valid" in validation
-    assert "errors" in validation
-    assert "warnings" in validation
-    assert "recommendations" in validation
+    validator = HEDValidator()
+    assert validator is not None
+
+    handler = SchemaHandler()
+    assert handler is not None
 
 
-def test_integration_suite():
-    """Test creation of integration suite."""
-    import hed_tools
+def test_utils_modules():
+    """Test that remaining utils modules can be imported."""
+    from hed_tools.utils.security import SecureConfig
+    from hed_tools.utils.validation_models import HedStringValidationRequest
 
-    suite = hed_tools.create_integration_suite()
-    assert isinstance(suite, dict)
-
-    # Check that available components are included
-    info = hed_tools.get_package_info()
-    for component, available in info["components"].items():
-        if available:
-            assert component in [
-                "server",
-                "hed_wrapper",
-                "column_analyzer",
-                "file_handler",
-            ]
-
-
-def test_server_module():
-    """Test server module functionality."""
-    from hed_tools.server.server import HEDServer, create_server
-
-    server = create_server()
-    assert isinstance(server, HEDServer)
-    assert hasattr(server, "setup")
-    assert hasattr(server, "get_server_info")
-
-    # Test server info
-    info = server.get_server_info()
-    assert isinstance(info, dict)
-    assert "name" in info
-    assert "version" in info
-    assert "capabilities" in info
-
-
-def test_hed_wrapper_module():
-    """Test HED wrapper module functionality."""
-    from hed_tools.hed_integration.hed_wrapper import HEDWrapper, create_hed_wrapper
-
-    wrapper = create_hed_wrapper()
-    assert isinstance(wrapper, HEDWrapper)
-    assert hasattr(wrapper, "load_schema")
-    assert hasattr(wrapper, "validate_events")
-    assert hasattr(wrapper, "generate_sidecar_template")
-
-    # Test schema info
-    info = wrapper.get_schema_info()
-    assert isinstance(info, dict)
-    assert "loaded" in info
-
-
-def test_column_analyzer_module():
-    """Test column analyzer module functionality."""
-    from hed_tools.tools.column_analyzer import (
-        BIDSColumnAnalyzer,
-        create_column_analyzer,
-    )
-
-    analyzer = create_column_analyzer()
-    assert isinstance(analyzer, BIDSColumnAnalyzer)
-    assert hasattr(analyzer, "analyze_events_file")
-    assert hasattr(analyzer, "suggest_hed_annotations")
-
-    # Test summary
-    summary = analyzer.get_summary()
-    assert isinstance(summary, dict)
-
-
-def test_file_handler_module():
-    """Test file handler module functionality."""
-    from hed_tools.utils.file_utils import FileHandler, create_file_handler
-
-    handler = create_file_handler()
-    assert isinstance(handler, FileHandler)
-    assert hasattr(handler, "load_events_file")
-    assert hasattr(handler, "save_events_file")
-    assert hasattr(handler, "load_json_file")
-    assert hasattr(handler, "save_json_file")
+    # Test that classes exist and are callable
+    assert SecureConfig is not None
+    assert HedStringValidationRequest is not None
+    assert callable(SecureConfig)
+    assert callable(HedStringValidationRequest)
 
 
 def test_all_modules_importable():
-    """Test that all modules in the package are importable."""
+    """Test that all remaining modules in the package are importable."""
     modules_to_test = [
         "hed_tools",
         "hed_tools.server",
         "hed_tools.server.server",
         "hed_tools.hed_integration",
         "hed_tools.hed_integration.hed_wrapper",
-        "hed_tools.tools",
-        "hed_tools.tools.column_analyzer",
+        "hed_tools.hed_integration.validation",
+        "hed_tools.hed_integration.schema",
+        "hed_tools.hed_integration.tabular_summary",
+        "hed_tools.hed_integration.models",
         "hed_tools.utils",
-        "hed_tools.utils.file_utils",
+        "hed_tools.utils.security",
+        "hed_tools.utils.validation_models",
     ]
 
     for module_name in modules_to_test:
@@ -187,20 +95,23 @@ def test_all_modules_importable():
 
 if __name__ == "__main__":
     # Run basic tests when executed directly
-    print("Running basic import tests...")
+    print("Running streamlined import tests...")
 
     try:
         test_package_import()
         print("✅ Package import test passed")
 
-        test_core_imports()
-        print("✅ Core imports test passed")
+        test_server_main_import()
+        print("✅ Server main import test passed")
 
-        test_basic_instantiation()
-        print("✅ Basic instantiation test passed")
+        test_hedwrapper_import()
+        print("✅ HEDWrapper import test passed")
 
-        test_convenience_functions()
-        print("✅ Convenience functions test passed")
+        test_core_integration_modules()
+        print("✅ Core integration modules test passed")
+
+        test_utils_modules()
+        print("✅ Utils modules test passed")
 
         test_all_modules_importable()
         print("✅ All modules importable test passed")
